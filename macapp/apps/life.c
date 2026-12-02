@@ -63,7 +63,7 @@ static void draw(void)
 	static struct timespec t0; static int g0;
 	if (gen == 1 || gen % 100 == 0) {
 		struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
-		if (gen > 1) { double dt = (t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9; printf("life (%s): %d generations in %.2f s (%.1f/s)\n", ak_arch(), gen - g0, dt, (gen - g0) / dt); fflush(stdout); }
+		if (gen > 1 && getenv("AK_STATS")) { double dt = (t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9; printf("life (%s): %d generations in %.2f s (%.1f/s)\n", ak_arch(), gen - g0, dt, (gen - g0) / dt); fflush(stdout); }
 		t0 = t; g0 = gen;
 	}
 	lv_label_set_text_fmt(info, "generation %d  ·  %d alive  ·  %s", gen, alive, ak_arch());

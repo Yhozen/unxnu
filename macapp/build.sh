@@ -53,5 +53,7 @@ PL
 }
 bundle Calculator arm64 x86_64
 bundle Life x86_64 arm64     # universal; Info.plist prefers x86_64, so the desktop runs it as an Intel app
+mkdir -p $R/usr/share/tests && cp $here/tests/*.sh $R/usr/share/tests/
+[ "${DOOM:-1}" = 0 ] || [ ! -f $here/doom/build.sh ] || sh $here/doom/build.sh
 ls -la $R/usr/bin/desktop $R/Applications/*.app/Contents/MacOS/*
 file $R/Applications/*.app/Contents/MacOS/* 2>/dev/null || true

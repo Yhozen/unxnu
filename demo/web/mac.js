@@ -71,7 +71,7 @@ fb.addEventListener('keydown', (e) => {
 
 // demos
 const tz = (() => { const o = -new Date().getTimezoneOffset() / 60; return `<${o < 0 ? '-' : '+'}${String(Math.abs(o)).padStart(2, '0')}>${-o}`; })();
-const desktopCmd = (open) => `TZ='${tz}' desktop --open ${open}\n`;
+const desktopCmd = (open) => `TZ='${tz}' desktop --open ${open} &!\n`; // in the background: the console keeps its zsh
 let desktopRunning = false;
 function launchDesktop(open = params.get('open') || 'about,life') {
   if (desktopRunning) { fb.focus(); return; }
@@ -80,11 +80,8 @@ function launchDesktop(open = params.get('open') || 'about,life') {
 $('#d-desktop').onclick = () => launchDesktop();
 $('#d-console').onclick = () => showConsole(true);
 $('#d-pisetta').onclick = () => {
-  showConsole(true);
-  if (desktopRunning) { term.writeln('\r\n\x1b[2m[page] the desktop has the console; Ctrl-C in the console stops it\x1b[0m'); return; }
-  send('lifted\n');
+  showConsole(true); send('lifted\n'); // runs next to the desktop; Activity Monitor shows the lifted processes
 };
-term.onData((d) => { if (d === '\x03' && desktopRunning) { desktopRunning = false; } });
 
 worker.onmessage = ({ data: m }) => {
   if (m.type === 'output') { const s = dec.decode(m.data, { stream: true }); term.write(m.data); bootLine(s); }
