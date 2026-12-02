@@ -5,7 +5,7 @@
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
 const a = process.argv.slice(2);
-let typeMs = 0, pause = 0, url = 'http://127.0.0.1:8642/', out = '../proof', cmds = [], tour = false, video = false, wait = 60, tag = 'run';
+let typeMs = 0, pause = 0, url = 'http://127.0.0.1:8642/console.html', out = '../proof', cmds = [], tour = false, video = false, wait = 60, tag = 'run';
 for (let i = 0; i < a.length; i++) {
   if (a[i] === '--url') url = a[++i]; else if (a[i] === '--out') out = a[++i]; else if (a[i] === '--cmd') cmds.push(a[++i]);
   else if (a[i] === '--tour') tour = true; else if (a[i] === '--video') video = true; else if (a[i] === '--wait') wait = +a[++i];

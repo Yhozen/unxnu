@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Gabriel Perez. The look (tokens, glass, top bar, Dock pill) is adapted from unkernel's
+   page, yhozen-unkernel/web/src/style.css, MIT, Copyright (C) 2026 Pooya Parsa (vendor/unkernel-web-LICENSE-MIT). */
+@font-face { font-family: Geist; src: url(fonts/Geist.ttf) format("truetype"); font-weight: 100 900; }
+@font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono.ttf) format("truetype"); font-weight: 100 900; }
+:root {
+	color-scheme: dark;
+	--font-sans: Geist, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-mono: "Geist Mono", ui-monospace, "JetBrains Mono", monospace;
+	--bg: #000; --surface: #0a0a0a; --line: #242424; --fg: #ededed; --muted: #a1a1a1; --faint: #7d7d7d;
+	--ok: #45d483; --warn: #f5a524; --err: #ff6166; --accent: #52a8ff;
+	--tb-h: 30px; --tb-shadow: 0 1px 2px rgb(0 0 0 / 60%); --tb-plate: rgb(0 0 0 / 24%); --tb-plate-blur: blur(16px) saturate(1.5);
+	--glass-bg: rgb(14 14 14 / 50%);
+	--glass-blur: blur(26px) saturate(1.8);
+	--glass-border: rgb(255 255 255 / 20%) rgb(255 255 255 / 11%) rgb(255 255 255 / 7%);
+	--glass-sheen: linear-gradient(rgb(255 255 255 / 9%), rgb(255 255 255 / 2%) 50%, rgb(255 255 255 / 0%));
+	--glass-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), inset 0 -1px 0 rgb(0 0 0 / 28%), 0 12px 36px rgb(0 0 0 / 45%), 0 2px 6px rgb(0 0 0 / 30%);
+	--alert-shadow: 0 24px 64px rgb(0 0 0 / 60%), 0 4px 14px rgb(0 0 0 / 40%);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--font-sans); overflow: hidden; }
+a { color: inherit; text-decoration: none; }
+#app { position: fixed; inset: 0; display: flex; flex-direction: column; isolation: isolate; }
+/* the wallpaper: unkernel's default (a soft grey dome on black) under its Aurora preset, faint */
+#app::before { content: ""; position: absolute; inset: 0; z-index: -1;
+	background: radial-gradient(80% 60% at 82% 8%, rgb(30 170 135 / 16%), transparent 70%), radial-gradient(90% 70% at 8% 35%, rgb(80 64 190 / 20%), transparent 70%),
+		radial-gradient(130% 90% at 50% -10%, #171717 0%, #070707 55%, #000 100%); }
+
+/* ---- top bar */
+#topbar { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: var(--tb-h);
+	padding: 0 6px; font-size: 13px; line-height: 1; white-space: nowrap; text-shadow: var(--tb-shadow); user-select: none; }
+.tb-left, .tb-right { display: flex; align-items: center; gap: 2px; height: 100%; }
+.tb-right { position: relative; isolation: isolate; }
+.tb-right::before { content: ""; position: absolute; z-index: -1; inset: 2px -3px; border-radius: 9px; background: var(--tb-plate);
+	backdrop-filter: var(--tb-plate-blur); }
+.tb-btn { display: inline-flex; align-items: center; gap: 7px; height: calc(var(--tb-h) - 6px); padding: 0 8px; border-radius: 7px; color: var(--fg);
+	background: none; border: 0; font: inherit; cursor: default; transition: background-color .12s; }
+a.tb-btn, button.tb-btn { cursor: pointer; }
+a.tb-btn:hover, button.tb-btn:hover, .tb-btn[aria-pressed="true"] { background: rgb(255 255 255 / 16%); }
+.tb-btn b { font-weight: 600; letter-spacing: -.01em; }
+.tb-btn .m { color: var(--muted); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 3px rgb(255 255 255 / 6%); }
+.dot.busy { background: var(--warn); animation: pulse 1s ease-in-out infinite alternate; } .dot.on { background: var(--ok); }
+@keyframes pulse { from { opacity: .45 } to { opacity: 1 } }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+
+/* ---- stage: the XNU display */
+#stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 6px 24px 0; }
+.screen { position: relative; width: min(calc(100vw - 48px), calc((100vh - var(--tb-h) - 140px) * 1.6)); aspect-ratio: 1024 / 640;
+	border-radius: 12px; overflow: hidden; background: #050505; border: 1px solid; border-color: var(--glass-border);
+	box-shadow: var(--alert-shadow), 0 0 0 1px rgb(0 0 0 / 60%); }
+#fb { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: none; outline: none; opacity: 0; transition: opacity .5s ease-out; }
+#fb.live { opacity: 1; }
+#boot { position: absolute; inset: 0; padding: 18px 22px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none;
+	font: 11.5px/1.45 var(--font-mono); color: #bdbdbd; background: radial-gradient(120% 90% at 50% 0%, #101010, #030303); transition: opacity .6s ease-out; }
+#boot.gone { opacity: 0; }
+#boot pre { margin: 0; white-space: pre-wrap; word-break: break-all; mask-image: linear-gradient(transparent, #000 35%); }
+#boot .hl { color: var(--fg); } #boot .k { color: var(--ok); }
+#boot .head { position: absolute; top: 18px; left: 22px; right: 22px; display: flex; justify-content: space-between; color: var(--muted); font-family: var(--font-sans); font-size: 12px; }
+
+/* ---- the demo pill (unkernel's Dock pill: glass on ::before) */
+#dock { position: relative; z-index: 2; display: flex; justify-content: center; padding: 12px 0 16px; }
+.pill { position: relative; isolation: isolate; display: flex; gap: 4px; padding: 6px; border-radius: 17px; }
+.pill::before { content: ""; position: absolute; z-index: -1; inset: 0; border: 1px solid; border-color: var(--glass-border); border-radius: inherit;
+	background: var(--glass-sheen), var(--glass-bg); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow); }
+.chip { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 8px; border-radius: 11px; border: 1px solid rgb(255 255 255 / 7%);
+	background: rgb(255 255 255 / 4%); color: var(--fg); font: 500 13px var(--font-sans); cursor: pointer; transition: background-color .12s, border-color .12s, opacity .2s; }
+.chip:hover { background: rgb(255 255 255 / 10%); border-color: rgb(255 255 255 / 14%); }
+.chip[disabled] { opacity: .4; cursor: default; }
+.chip .ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; font-size: 14px; color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%); }
+.chip small { color: var(--muted); font-weight: 400; }
+.ic.mac { background: linear-gradient(#a78bfa, #6d28d9); } .ic.con { background: linear-gradient(#3a3a3c, #111); color: var(--ok); font: 600 11px var(--font-mono); }
+.ic.pis { background: linear-gradient(#f9b46b, #dc6097); } .ic.tel { background: linear-gradient(#5ac8fa, #1e6fd9); } .ic.vid { background: linear-gradient(#45d483, #138a4c); }
+.caption { text-align: center; color: var(--faint); font-size: 12px; }
+
+/* ---- the console window: a glass card over the stage */
+#console { position: fixed; z-index: 4; right: 22px; bottom: 76px; width: min(720px, calc(100vw - 44px)); height: min(380px, 52vh);
+	border-radius: 12px; overflow: hidden; background: rgb(10 10 10 / 88%); border: 1px solid; border-color: var(--glass-border);
+	box-shadow: var(--alert-shadow); backdrop-filter: blur(20px); display: flex; flex-direction: column;
+	transform: translateY(12px) scale(.98); opacity: 0; pointer-events: none; transition: opacity .18s ease-out, transform .18s ease-out; }
+#console.open { transform: none; opacity: 1; pointer-events: auto; }
+#console header { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+#console header b { color: var(--fg); font-weight: 600; }
+#console header .x { margin-left: auto; cursor: pointer; padding: 2px 6px; border-radius: 6px; } #console header .x:hover { background: rgb(255 255 255 / 10%); }
+#term { flex: 1; min-height: 0; padding: 6px 4px 4px 10px; }
+#term .xterm-viewport { background: transparent !important; }

@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer-core';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: '/opt/ungoogled-chromium/chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1500, height: 950 } });
 const page = await browser.newPage();
-await page.goto('http://127.0.0.1:8642/', { waitUntil: 'load' });
+await page.goto('http://127.0.0.1:8642/console.html', { waitUntil: 'load' });
 await page.waitForFunction(() => window.__xnu && window.__xnu.ready, { timeout: 60000 });
 const send = (s) => page.evaluate((s) => window.__xnu.send(s), s);
 const text = () => page.evaluate(() => window.__xnuDump ? window.__xnuDump() : document.querySelector('.xterm-rows').innerText);
