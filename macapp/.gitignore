@@ -1,0 +1,4 @@
+fbtest
+*.o
+root/
+build-*/

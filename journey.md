@@ -408,3 +408,12 @@ bsd/dev/wasm/kern_machdep.c):
   1. A page in unkernel.dev's style: one hero view and a few one-click demos (boot, pisetta, teleport).
   2. A windowed Mac-style app on XNU, built from source with no Apple frameworks, drawn in the page.
   3. A clean proof video.
+
+## 2026-12-02 15:09 — Mac GUI path, step 1: XNU has a display (/dev/fb0, kwfb)
+- Design, xnulinux-style (its display/HID kexts feed a host framebuffer): a BSD char device in XNU's wasm machine layer, `xu/xnu-src/bsd/dev/wasm/kwfb.c` (+ `bsd/sys/kwfb.h`), created by bsd_init right after devfs mounts. A wired 1024×640 XRGB8888 framebuffer in kernel memory; kernel VA == wasm linear address, so the host reads pixels directly out of `machine.memory`. XNU won't mmap char devices and user VAs aren't linear offsets, so programs draw in their own memory and `ioctl(KWFB_PRESENT, rect)` copyin()s the rows; the header's `seq` moves. Input: the host writes events into a 256-entry ring in the header; `KWFB_POLL` dequeues them. Info: `KWFB_INFO`.
+- The kernel announces the buffer with a console OSC (`\e]kwfb;ADDR;W;H\a`). Gotcha: XNU's printf hides kernel-pointer-looking numbers ("<ptr>", even a 32-bit half), so the line is formatted with snprintf and printed as %s.
+- musl's sysroot has Linux ioctl encoding; XNU's is BSD. `macapp/kwfb.h` spells out BSD-encoded numbers.
+- Host: `demo/web/worker.mjs` finds the OSC, polls seq every 16 ms, converts XRGB→RGBA, posts 'frame'; 'fbinput' messages write events into the ring. `demo/tools/fb-node.mjs` is the headless runner: boots, runs a program, writes PNGs straight from XNU memory, plays an input-event script.
+- Test: `macapp/fbtest.c` (arm64 Mach-O via xnu-cc, 73 KB). Measured, Node: `fbtest: 300 full frames in 0.69 s (436.2 fps)`; mouse/key events injected by the host arrive (`fbtest: event type 1 code 0 at 900,500 buttons 1`). Frame PNG checked by eye: gradient, moving square, cursor dot.
+- Once (1 of 4 boots) a `vm_page_claim_identity: page … stuck (wired 1)` panic at 1.96 s during boot; not reproduced in 3 later boots. Watching.
+- Kernel commit: xnu-src e267e77. Next: LVGL (MIT, v9.3, cloned into ports-src/lvgl-9.3) Mac-style desktop app.
