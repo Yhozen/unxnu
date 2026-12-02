@@ -1,0 +1,30 @@
+#!/bin/zsh
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright 2026 Gabriel Perez
+# The guided tour: one XNU kernel (wasm), two CPU front ends (kwemu arm64 + x86-64).
+h() { print -P "\n%F{cyan}%B== $1%b%f"; }
+n() { print -P "%F{244}$1%f"; }
+h "1. The kernel: Apple's open-source XNU, compiled to WebAssembly"
+uname -srvm
+n "   sysctl kern.osrelease / hw.ncpu / hw.memsize:"
+print "   $(sysctl -n kern.osrelease) / $(sysctl -n hw.ncpu) cpu / $(( $(sysctl -n hw.memsize) / 1048576 )) MiB"
+h "2. An x86-64 Mach-O, no libc: cpuid, Mach traps, mach_msg2 IPC, MIG host_info"
+x86hello
+h "3. Universal binaries: one file, two slices; XNU's fat loader + arch(1)"
+n "   \$ uhello                (kernel picks the arm64 slice)"
+uhello
+n "   \$ arch -x86_64 uhello    (posix_spawn binpref -> x86_64 slice)"
+arch -x86_64 uhello
+n "   \$ arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch"
+arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch
+h "4. musl libc for x86_64-darwin: stdio, malloc, long double (x87), fork"
+hello-musl
+h "5. Signals delivered to x86 code (handlers, siglongjmp, SIGCHLD, EINTR)"
+sigtest
+h "6. Mixed-architecture pipeline: x86_64 busybox | arm64 busybox | x86_64 busybox"
+n "   \$ busybox-x86_64 seq 1 20000 | /bin/busybox grep 7 | busybox-x86_64 sha256sum"
+busybox-x86_64 seq 1 20000 | /bin/busybox grep 7 | busybox-x86_64 sha256sum
+h "7. CoreMark, same source, both ISAs (short run; >=10 s runs are in the README)"
+n "   arm64 :"; coremark-arm64 0x0 0x0 0x66 ${CM_ARM:-600} | grep -E "Iterations/Sec|Correct|seedcrc"
+n "   x86_64:"; coremark-x86_64 0x0 0x0 0x66 ${CM_X86:-120} | grep -E "Iterations/Sec|Correct|seedcrc"
+h "Done. Try: arch -x86_64 uhello | busybox-x86_64 ls -la / | coremark-x86_64 0 0 0x66 300"
