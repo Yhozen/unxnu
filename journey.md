@@ -528,3 +528,18 @@ bsd/dev/wasm/kern_machdep.c):
 ## 2026-12-02 18:15 -03: shadow cache, stress 3
 - Stress 3 (24 runs with the retry breadcrumbs): 24/24 finished. 5 retries, each "got the object lock, relocating" then "relocate kr 0" on try 1 (<= 1 ms). The freeze stays at 1 in 60 runs.
 - LVGL shadow cache on (LV_DRAW_SW_SHADOW_CACHE_SIZE 80; every window has the same 34+11 px shadow). Headless 2 s drag of Finder at 30 Hz input: 94-98 frames before, 96-114 after (3 runs), so the gain is small.
+
+## 2026-12-02 18:57 -03: the crash hunt, with 4 boots in parallel as the reproducer
+- Running 4 headless boots at once (each boot plus 6 windows, Calculator, Life x86-64, Doom) reproduces in minutes what took dozens of serial runs. Baseline, 40 runs: 34 clean, 2 stuck-claim panics, 2 `pmap_recycle_page: page … still mapped`, 2 freezes.
+- **Proven: claim_identity self-deadlock.** A stuck claim printed `shared x1, last shared locker is me: YES, my rwlocks 5`: the claiming thread itself holds the page's object shared.
+- **Also stuck: a UPL-wired page** (q_state 14 = VM_PAGE_IS_IOPL_WIRED, relocate kr 5 forever).
+- **Fix 1 (vm_kern.c, vm_resident.c):**
+  - New check `vm_page_identity_claimable()`. A page is unclaimable if it is wired or IOPL-wired, busy, has no object, its object is held shared by this thread, or its object is locked by anyone else.
+  - kmem keeps such a new range as a hole and searches again. Holes are limited to ≤ 64 KB, because one 780 KB hole exhausted a kmem range at boot (`kmem_alloc … failed with 3`, 4/24 boots).
+- **The freeze** is always `claim … try N: pausing` with no "resumed", in a normal context (preemption level 0, interrupts on). Replacing mutex_pause with a yield froze the same way, so it is not a lost timer. More likely a kernel thread spins on something the claimer holds; wasm kernel code is never preempted. Not fixed yet.
+- **The SIGILL is real wrong bytes in a text page:**
+  - It appeared 3 times under load. The kernel and the user crash dump agree on the bytes: `fdff1d00 ff1c0010 …` (pixel-like), `0006c890 00000001 …`, `0000000c`.
+  - So it is not a decode or JIT problem: the desktop's resident text page holds other data.
+- **Fix 2:** every page the kernel claims or populates is checked for leftover user mappings. Any found is logged ("freed while mapped") and disconnected.
+- **Fix 3:** on SIGILL, the kernel invalidates the resident copy of the page (vm_map_msync INVALIDATE) and retries, logging what the fresh page holds. That tells resident-page corruption apart from bad source bytes.
+- **Diagnostics:** user faults that fail are logged and retried once (Life's stack SIGSEGV); the recycle panic names the surviving mapping.
