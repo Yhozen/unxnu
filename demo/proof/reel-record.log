@@ -1,29 +1,35 @@
-[0.53] page loaded
-[0.54] console: Failed to load resource: the server responded with a status of 404 (Not Found)
-[1.12] READY ["kernel + rootfs fetched: 0.19 s","\"Darwin Kernel Version…\": 0.25 s","load_init_program: 0.47 s","zsh prompt: 0.55 s","kwemu JIT (wasm blocks): –","xnu-x86.wasm: 10.85 MiB","rootfs-x86.cpio: 9.24 MiB"]
-[1.22] $ uname -srm
-[2.03] prompt back
-[3.33] $ x86hello
-[4.15] prompt back
-[5.96] $ uhello; arch -x86_64 uhello
-[6.76] prompt back
-[8.04] $ arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch
-[8.85] prompt back
-[10.65] $ arch -x86_64 zsh
-[11.46] prompt back
-[12.73] $ arch; uname -m; echo zsh $ZSH_VERSION; uhello
-[13.54] prompt back
-[14.82] $ bash -c "echo bash \$BASH_VERSION as \$(arch)"
-[15.63] prompt back
-[16.91] $ exit
-[17.71] prompt back
-[19.50] $ mixpipe
-[20.71] prompt back
-[22.00] $ sigtest
-[23.21] prompt back
-[25.00] $ race
-[28.24] prompt back
-[30.02] $ neofetch
-[30.82] prompt back
-[36.70] video: 124 frames, 32.2 s
-[36.82] done
+[0.68] page loaded
+[0.70] console: Failed to load resource: the server responded with a status of 404 (Not Found)
+[1.31] READY ["kernel + rootfs fetched: 0.17 s","\"Darwin Kernel Version…\": 0.26 s","load_init_program: 0.50 s","zsh prompt: 0.60 s","kwemu JIT (wasm blocks): –","xnu-x86.wasm: 10.85 MiB","rootfs-x86.cpio: 12.93 MiB"]
+[1.42] $ uname -srm
+[2.23] prompt back
+[3.54] $ x86hello
+[4.35] prompt back
+[6.18] $ uhello; arch -x86_64 uhello
+[6.99] prompt back
+[8.29] $ arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch
+[9.09] prompt back
+[10.88] $ arch -x86_64 zsh
+[11.70] prompt back
+[13.01] $ arch; uname -m; echo zsh $ZSH_VERSION; uhello
+[13.82] prompt back
+[15.10] $ bash -c "echo bash \$BASH_VERSION as \$(arch)"
+[15.91] prompt back
+[17.20] $ exit
+[18.01] prompt back
+[19.79] $ threads; arch -x86_64 threads
+[20.59] prompt back
+[22.38] $ sqlite3 < /usr/share/demo/demo.sql; arch -x86_64 sqlite3 < /usr/share/demo/demo.sql
+[25.20] prompt back
+[26.49] $ lua /usr/share/demo/demo.lua; arch -x86_64 lua /usr/share/demo/demo.lua
+[28.92] prompt back
+[30.72] $ mixpipe
+[32.35] prompt back
+[33.63] $ sigtest
+[34.84] prompt back
+[36.62] $ race
+[39.85] prompt back
+[41.66] $ neofetch
+[42.46] prompt back
+[48.47] video: 168 frames, 43.4 s
+[48.62] done

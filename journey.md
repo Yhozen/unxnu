@@ -254,3 +254,8 @@ bsd/dev/wasm/kern_machdep.c):
   - sqlite demo.sql: `20000|866651338|2477,...,19816` / 3.50.4 — Linux 0.97 s, XNU arm64 0.94 s, XNU x86-64 2.34 s.
   - lua demo.lua: fib(24)=46368, 3000th prime=27449 — Linux 0.62 s, XNU arm64 0.60 s, XNU x86-64 2.47 s.
 - Gap noticed: XNU `time` puts everything in "system" (user 0.00s) — wasm thread time isn't split user/sys.
+
+## 2026-12-02 13:33 -03 — tour 7b, index button, proof re-recorded
+- tour.zsh step 7b (SQLite + Lua, both slices), index.html "SQLite + Lua" button, reel adds threads/sqlite/lua.
+- make-proof.sh: 2m06s; reel 168 frames / 43.4 s; duo-07 shows sqlite+lua on Linux ELF and Darwin arm64/x86-64. tty-probe still green (^C 130, ^Z, 3 SIGWINCH, 129x43).
+- tour timings in Chromium: lua arm64 0.30 s, x86-64 1.91 s. rootfs-x86.cpio now 12.93 MiB.

@@ -6,7 +6,7 @@ localhost# neofetch
   XX   XX  NNN   NN  UU   UU  OS: XNU unkernel wasm
    XX XX   NNNN  NN  UU   UU  Kernel: Darwin 25.4.0
     XXX    NN NN NN  UU   UU  Shell: zsh 5.9 
-   XX XX   NN  NNNN  UU   UU  Uptime: 30 secs
+   XX XX   NN  NNNN  UU   UU  Uptime: 41 secs
   XX   XX  NN   NNN   UUUUU   Memory: 256 MiB
 
 localhost# 

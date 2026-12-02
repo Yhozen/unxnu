@@ -10,6 +10,8 @@ node record.mjs --video --tag reel --pause 1.2 \
   --cmd 'uname -srm' --cmd 'x86hello' --cmd ':clear' \
   --cmd 'uhello; arch -x86_64 uhello' --cmd 'arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch' --cmd ':clear' \
   --cmd 'arch -x86_64 zsh' --cmd 'arch; uname -m; echo zsh $ZSH_VERSION; uhello' --cmd 'bash -c "echo bash \$BASH_VERSION as \$(arch)"' --cmd 'exit' --cmd ':clear' \
+  --cmd 'threads; arch -x86_64 threads' --cmd ':clear' \
+  --cmd 'sqlite3 < /usr/share/demo/demo.sql; arch -x86_64 sqlite3 < /usr/share/demo/demo.sql' --cmd 'lua /usr/share/demo/demo.lua; arch -x86_64 lua /usr/share/demo/demo.lua' --cmd ':clear' \
   --cmd 'mixpipe' --cmd 'sigtest' --cmd ':clear' --cmd 'race' --cmd ':clear' --cmd 'neofetch' > ../proof/reel-record.log 2>&1
 node record-duo.mjs --video > ../proof/duo-record.log 2>&1
 node probe-tty.mjs > ../proof/tty-probe.txt 2>&1
