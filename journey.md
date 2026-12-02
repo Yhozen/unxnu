@@ -324,3 +324,10 @@ bsd/dev/wasm/kern_machdep.c):
 - native arm64 2397.0 it/s; x86-64 Mach-O on kwemu x86 283.7; Linux x86-64 ELF lifted by pisco 1346.0. All "Correct operation validated", seedcrc 0xe9f5.
 - Lifted = 4.7× the emulated x86 and 56% of native.
 - Tour step 9 shows pisetta; the page has a "pisetta: lifted Linux ELFs" button (runs /usr/bin/lifted).
+
+## 2026-12-02 14:26 -03 — README and proof for pisetta
+- README: a showcase block at the top (three-way CoreMark), features 9 (QuickJS/MicroPython/TLV) and 10 (pisetta), rebuild step, sizes, timings, an honest list for pisetta, and licenses (pisco GPL-2.0-or-later, so the *-lifted binaries are GPL; QuickJS and MicroPython MIT). Removed the stale "__thread unsupported" item.
+- Checked the README examples: qjs-lifted -e 'console.log(2n**64n)' gives 18446744073709551616n. (2**64n is a real JS TypeError, also on native qjs.)
+- Seen once: kernel line "vm_page_claim_identity: page … busy" on a sqlite3-lifted start. It is a retry diagnostic in vm_resident.c (it panics only after 1000 tries); not reproduced in 5 more runs. Listed in the honest list.
+- proof: lifted.mp4 (64 frames, 9.8 s), lifted-01/02.png and lifted-terminal.txt, recorded in Chromium: boot at 0.88 s, then lifted. Bars: emulated 268, lifted 1013, native 2010 (3.8×; machine under load).
+- make-proof.sh: the reel now includes the tlv, qjs, micropython and lifted steps, plus a separate lifted recording.

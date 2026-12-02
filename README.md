@@ -110,7 +110,7 @@ node record-duo.mjs --video
 ```
 
 Guest commands to try: `lifted` (pisetta), `hi-lifted`, `sqlite3-lifted < /usr/share/demo/demo.sql`,
-`qjs-lifted -e 'console.log(2**64n)'`, `coremark-lifted 0 0 0x66 2000`, `tour`, `qjs /usr/share/demo/demo.js`,
+`qjs-lifted -e 'console.log(2n**64n)'`, `coremark-lifted 0 0 0x66 2000`, `tour`, `qjs /usr/share/demo/demo.js`,
 `arch -x86_64 micropython /usr/share/demo/demo.py`, `tlv`, `arch -x86_64 zsh` (then `arch`, `uname -m`, `bash`, `exit`), `threads`,
 `arch -x86_64 threads`, `sqlite3 < /usr/share/demo/demo.sql`, `arch -x86_64 lua /usr/share/demo/demo.lua`, `winch` (resize the window while it runs), `x86hello`, `uhello`, `arch -x86_64 uhello`, `arch; arch -x86_64 arch`,
 `sigtest`, `busybox-x86_64 sha256sum /bin/zsh`, `mixpipe` (a pipeline that alternates arm64 and x86-64
@@ -185,6 +185,9 @@ The last kernel line before userland is `load_init_program: attempting to load /
 launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch hops and CoreMark all run past that prompt.
 
 ## Proof (demo/proof/)
+- **`lifted.mp4` (9.8 s), `lifted-01/02.png`, `lifted-terminal.txt`: the pisetta showcase (`lifted`) in Chromium 156,
+  from page load to the three-way CoreMark bars, recorded in one take.**
+- `coremark-3way.log`: validated ≥10 s CoreMark runs, arm64, pisco-lifted and x86-64, in one headless boot.
 - `headless-boot.log`: full boot plus uname, arch hops, sigtest (5/5 pass) and date, with timestamps.
 - `tour-01/02.png`, `tour.mp4`, `tour-terminal.txt`: guided tour in Chromium, JIT on.
 - `reel-01..16.png`, `reel.mp4` (43 s), `reel-terminal.txt`: uname, x86hello, uhello, arch, `arch -x86_64 zsh`,
@@ -214,6 +217,8 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
   - pisco's lifter leaves some x87 `fcmov` and `idiv` forms unlifted (3 in Lua and SQLite, 6 in QuickJS, all in
     long-double paths the demos don't hit). SSE4.x is avoided by building for baseline x86-64.
   - Each lifted binary carries its x86-64 image (code included), so it is 2–4× the size of a native build.
+- Occasionally the kernel log shows `vm_page_claim_identity: page … busy`. The wasm pmap maps user pages 1:1 and found
+  the page in flight; it waits and retries, and has never reached its panic threshold in these runs. Seen once, on a sqlite3-lifted start.
 - TLV covers the static executable only (no dlopen'd images), and `__tlv_atexit` destructors don't run.
 - pthreads:
   - There are no scheduling policies (`pthread_attr_setschedpolicy` is accepted and ignored).
