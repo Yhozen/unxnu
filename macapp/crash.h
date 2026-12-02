@@ -5,6 +5,7 @@
 #ifndef MAC_CRASH_H
 #define MAC_CRASH_H
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +20,10 @@ static void crash_handler(int sig, siginfo_t *si, void *ctx)
 	unsigned long fp = m->__ss.fp;
 	n += snprintf(b + n, sizeof b - n, "%s: crashed: signal %d at pc 0x%lx lr 0x%lx sp 0x%lx fault 0x%lx (esr 0x%x) bt", crash_name, sig,
 	    m->__ss.pc, m->__ss.lr, m->__ss.sp, (unsigned long)si->si_addr, m->__es.esr);
+	if (sig == SIGILL) {   /* what the CPU saw at pc: a valid instruction here means the fetch, not the code, was wrong */
+		const uint32_t *ip = (const uint32_t *)m->__ss.pc;
+		n += snprintf(b + n, sizeof b - n, " insn %08x %08x %08x %08x", ip[0], ip[1], ip[2], ip[3]);
+	}
 #else   /* x86-64 on XNU/wasm: rip in __ss.pc, rsp in __ss.sp, the GPRs in x[] in x86 order (osfmk/wasm/trap.c) */
 	unsigned long fp = m->__ss.x[5];
 	n += snprintf(b + n, sizeof b - n, "%s: crashed: signal %d at rip 0x%lx rsp 0x%lx rbp 0x%lx fault 0x%lx bt", crash_name, sig,

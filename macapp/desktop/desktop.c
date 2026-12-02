@@ -233,6 +233,8 @@ static void focus_at(int x, int y)
 	}
 }
 
+static void reap(void);
+static int nc_on; static void nc_toggle(void);
 static void anim_y(void *o, int32_t v) { lv_obj_set_y(o, v); }
 /* window animations: open (grow + fade in from 90%), close (shrink + fade out), minimize (shrink into the Dock).
  * Each frame sets transform/opa styles on the window; LVGL renders it through a layer only while they are set. */
@@ -623,7 +625,6 @@ static void term_poll(lv_timer_t *t)
 		any = 1;
 	}
 	if (any) term_render();
-	while (waitpid(-1, NULL, WNOHANG) > 0) {}
 }
 static void term_start(win_t *w)
 {
@@ -721,6 +722,9 @@ typedef struct client {
 	struct client *next;
 } client_t;
 typedef struct app_entry { const char *name, *bundle; client_t *c; lv_obj_t *dot; } app_entry_t;
+extern const uint32_t icon_finder[], icon_terminal[], icon_activity[], icon_calculator[], icon_life[], icon_doom[], icon_sketch[], icon_about[];
+static void remember_launch(int pid, const char *name, const uint32_t *icon);
+static void notify(const uint32_t *icon, const char *title, const char *body);
 static app_entry_t apps[] = { { "Calculator", "/Applications/Calculator.app", 0, 0 }, { "Life", "/Applications/Life.app", 0, 0 }, { "Doom", "/Applications/Doom.app", 0, 0 } };
 static client_t *clients;
 static int cascade;
@@ -876,6 +880,9 @@ static void app_launch(app_entry_t *app, const char *bundle)
 	c->fd = sv[0]; c->pid = pid; c->app = app; c->next = clients; clients = c;
 	if (app) app->c = c;
 	printf("desktop: launched %s (pid %d)\n", exe, pid); fflush(stdout);
+	const uint32_t *ic = !strcmp(name, "Calculator") ? icon_calculator : !strcmp(name, "Life") ? icon_life : !strcmp(name, "Doom") ? icon_doom : NULL;
+	remember_launch(pid, name, ic);
+	if (!strcmp(name, "Life")) notify(icon_life, "Life is an Intel app", "Its x86-64 code runs through kwemu's JIT, next to arm64 apps, on one XNU.");
 }
 static void app_launch_bundle(const char *bundle)
 {
@@ -884,6 +891,202 @@ static void app_launch_bundle(const char *bundle)
 }
 static void dock_app_cb(lv_event_t *e);
 static void bounce(lv_obj_t *icon);
+
+/* ---------------------------------------------------------------- notifications: banners top-right, kept for Notification Center */
+#define NB_MAX 3
+typedef struct { lv_obj_t *o; double until; } banner_t;
+static banner_t banners[NB_MAX];
+typedef struct { char title[64], body[160], when[16]; const uint32_t *icon; time_t t; } note_t;
+static note_t notes[8]; static int nnotes;
+static lv_image_dsc_t nb_dsc[NB_MAX + 8];
+static void nc_refresh(void);
+static void anim_tx(void *o, int32_t v) { lv_obj_set_style_translate_x(o, v, 0); }
+static void anim_y_obj(void *o, int32_t v) { lv_obj_set_y(o, v); }
+static void nb_del(lv_anim_t *a) { lv_obj_delete(a->var); }
+static void nb_restack(void)
+{
+	int y = 34;
+	for (int i = 0; i < NB_MAX; i++) if (banners[i].o) {
+		lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, banners[i].o); lv_anim_set_exec_cb(&a, anim_y_obj);
+		lv_anim_set_values(&a, lv_obj_get_y(banners[i].o), y); lv_anim_set_duration(&a, 220); lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+		lv_anim_start(&a); y += 82;
+	}
+}
+static void nb_dismiss(int i)
+{
+	lv_obj_t *o = banners[i].o; if (!o) return;
+	banners[i].o = NULL;
+	lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, o); lv_anim_set_exec_cb(&a, anim_tx);
+	lv_anim_set_values(&a, 0, 380); lv_anim_set_duration(&a, 260); lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
+	lv_anim_set_deleted_cb(&a, nb_del); lv_anim_start(&a);
+	for (int k = i; k < NB_MAX - 1; k++) banners[k] = banners[k + 1];
+	banners[NB_MAX - 1].o = NULL;
+	nb_restack();
+}
+static void nb_tick(lv_timer_t *t)
+{
+	(void)t;
+	for (int i = NB_MAX - 1; i >= 0; i--) if (banners[i].o && tick_ms() > banners[i].until) nb_dismiss(i);
+}
+static void nb_click(lv_event_t *e)
+{
+	lv_obj_t *o = lv_event_get_current_target(e);
+	for (int i = 0; i < NB_MAX; i++) if (banners[i].o == o) nb_dismiss(i);
+}
+static lv_obj_t *note_card(lv_obj_t *parent, int x, int y, int w, const note_t *n, lv_image_dsc_t *d)
+{
+	lv_obj_t *b = box(parent, x, y, w, 72, 0xf6f5f8, 246, 16);
+	lv_obj_set_style_border_width(b, 1, 0); lv_obj_set_style_border_color(b, C(0xffffff), 0); lv_obj_set_style_border_opa(b, 160, 0);
+	lv_obj_set_style_shadow_width(b, 30, 0); lv_obj_set_style_shadow_offset_y(b, 8, 0); lv_obj_set_style_shadow_opa(b, LV_OPA_30, 0);
+	if (n->icon) {
+		d->header.magic = LV_IMAGE_HEADER_MAGIC; d->header.cf = LV_COLOR_FORMAT_ARGB8888;
+		d->header.w = 48; d->header.h = 48; d->header.stride = 48 * 4; d->data_size = 48 * 48 * 4; d->data = (const uint8_t *)n->icon;
+		lv_obj_t *ic = lv_image_create(b); lv_image_set_src(ic, d);
+		lv_image_set_scale(ic, 256 * 40 / 48); lv_obj_set_pos(ic, 10, 12);
+	}
+	lv_obj_t *t = text(b, n->title, F14, 0x1d1d1f); lv_obj_set_pos(t, 60, 13);
+	lv_obj_set_style_text_letter_space(t, 0, 0);
+	lv_obj_t *wh = text(b, n->when, F12, 0x8e8e93); lv_obj_align(wh, LV_ALIGN_TOP_RIGHT, -12, 14);
+	lv_obj_t *bd = text(b, n->body, F12, 0x48484d); lv_obj_set_pos(bd, 60, 33);
+	lv_obj_set_width(bd, w - 74); lv_label_set_long_mode(bd, LV_LABEL_LONG_DOT); lv_obj_set_height(bd, 32);
+	return b;
+}
+static void notify(const uint32_t *icon, const char *title, const char *body)
+{
+	if (nnotes == 8) { memmove(notes, notes + 1, 7 * sizeof *notes); nnotes = 7; }
+	note_t *n = &notes[nnotes++];
+	snprintf(n->title, sizeof n->title, "%s", title); snprintf(n->body, sizeof n->body, "%s", body); n->icon = icon;
+	snprintf(n->when, sizeof n->when, "now"); n->t = time(NULL);
+	if (banners[NB_MAX - 1].o) nb_dismiss(NB_MAX - 1);
+	for (int k = NB_MAX - 1; k > 0; k--) banners[k] = banners[k - 1];
+	static int slot; slot = (slot + 1) % NB_MAX;
+	lv_obj_t *b = note_card(lv_layer_top(), W - 356, 34, 340, n, &nb_dsc[slot]);
+	lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_event_cb(b, nb_click, LV_EVENT_CLICKED, NULL);
+	banners[0].o = b; banners[0].until = tick_ms() + 5000;
+	lv_obj_set_style_translate_x(b, 380, 0);
+	lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, b); lv_anim_set_exec_cb(&a, anim_tx);
+	lv_anim_set_values(&a, 380, 0); lv_anim_set_duration(&a, 380); lv_anim_set_path_cb(&a, lv_anim_path_overshoot);
+	lv_anim_start(&a);
+	nb_restack();
+	static lv_timer_t *tm; if (!tm) tm = lv_timer_create(nb_tick, 250, NULL);
+	nc_refresh();
+	printf("desktop: notification: %s: %s\n", title, body); fflush(stdout);
+}
+
+/* Notification Center: click the clock. Calendar + live system widgets, then the notification history. */
+static lv_obj_t *nc_panel, *nc_catch, *nc_sys, *nc_sysk, *nc_list;
+static void nc_sys_update(void)
+{
+	if (!nc_sys) return;
+	struct { long sec; int usec; } boot = { 0 }; size_t bl = sizeof boot; sysctlbyname("kern.boottime", &boot, &bl, NULL, 0);
+	long up = boot.sec ? (long)time(NULL) - boot.sec : 0; if (up < 0) up = 0;
+	int mib[3] = { 1, 14, 0 }; size_t len = 0; int np = 0;
+	if (sysctl(mib, 3, NULL, &len, NULL, 0) == 0) np = (int)(len / KINFO_PROC_SIZE);
+	long long freep = num_sysctl("vm.page_free_count"), mem = num_sysctl("hw.memsize"), pg = num_sysctl("hw.pagesize");
+	int vis = 0; for (int i = 0; i < nwins; i++) if (!lv_obj_has_flag(wins[i]->obj, LV_OBJ_FLAG_HIDDEN)) vis++;
+	char b[200];
+	snprintf(b, sizeof b, "%ld:%02ld\n%d\n%lld of %lld MB\n%d", up / 60, up % 60, np, (freep * (pg ? pg : 16384)) >> 20, mem >> 20, vis);
+	lv_label_set_text(nc_sys, b);
+}
+static void nc_tick(lv_timer_t *t) { (void)t; if (nc_on) nc_sys_update(); }
+static void nc_refresh(void)
+{
+	if (!nc_list) return;
+	lv_obj_clean(nc_list);
+	if (!nnotes) { lv_obj_t *t = text(nc_list, "No notifications", F12, 0xf2f2f7); lv_obj_set_pos(t, 110, 8); return; }
+	int y = 0;
+	for (int i = nnotes - 1; i >= 0 && y < 5 * 80; i--, y += 80) {
+		long ago = (long)(time(NULL) - notes[i].t);
+		if (ago < 60) snprintf(notes[i].when, sizeof notes[i].when, "now"); else snprintf(notes[i].when, sizeof notes[i].when, "%ldm ago", ago / 60);
+		note_card(nc_list, 0, y, 316, &notes[i], &nb_dsc[NB_MAX + i]);
+	}
+}
+static void anim_opa(void *o, int32_t v) { lv_obj_set_style_opa(o, (lv_opa_t)v, 0); }
+static void nc_hide_done(lv_anim_t *a) { lv_obj_add_flag(a->var, LV_OBJ_FLAG_HIDDEN); }
+static void nc_toggle(void)
+{
+	nc_on = !nc_on;
+	if (nc_on) for (int i = NB_MAX - 1; i >= 0; i--) nb_dismiss(i);
+	if (nc_on) { lv_obj_remove_flag(nc_catch, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(nc_panel, LV_OBJ_FLAG_HIDDEN); nc_sys_update(); nc_refresh(); lv_obj_move_foreground(nc_panel); }
+	else lv_obj_add_flag(nc_catch, LV_OBJ_FLAG_HIDDEN);
+	lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, nc_panel); lv_anim_set_exec_cb(&a, anim_tx);
+	lv_anim_set_values(&a, nc_on ? 360 : 0, nc_on ? 0 : 360); lv_anim_set_duration(&a, nc_on ? 320 : 240);
+	lv_anim_set_path_cb(&a, nc_on ? lv_anim_path_ease_out : lv_anim_path_ease_in);
+	if (!nc_on) lv_anim_set_completed_cb(&a, nc_hide_done);
+	lv_anim_start(&a);
+	printf("desktop: notification center %s\n", nc_on ? "open" : "closed"); fflush(stdout);
+}
+static void nc_click(lv_event_t *e) { (void)e; nc_toggle(); }
+static lv_obj_t *widget(lv_obj_t *p, int y, int h, const char *title)
+{
+	lv_obj_t *b = box(p, 0, y, 316, h, 0xf6f5f8, 244, 18);
+	lv_obj_set_style_shadow_width(b, 30, 0); lv_obj_set_style_shadow_offset_y(b, 8, 0); lv_obj_set_style_shadow_opa(b, LV_OPA_20, 0);
+	lv_obj_set_style_border_width(b, 1, 0); lv_obj_set_style_border_color(b, C(0xffffff), 0); lv_obj_set_style_border_opa(b, 150, 0);
+	lv_obj_t *t = text(b, title, F12, 0x8e8e93); lv_obj_set_pos(t, 16, 12);
+	return b;
+}
+static void nc_setup(lv_obj_t *clock)
+{
+	nc_catch = box(lv_layer_top(), 0, 26, W, H - 26, 0, LV_OPA_TRANSP, 0);
+	lv_obj_add_flag(nc_catch, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN); lv_obj_add_event_cb(nc_catch, nc_click, LV_EVENT_CLICKED, NULL);
+	nc_panel = box(lv_layer_top(), W - 332, 34, 316, H - 40, 0, LV_OPA_TRANSP, 0);
+	lv_obj_add_flag(nc_panel, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_CLICKABLE);
+	/* calendar */
+	time_t now = time(NULL); struct tm tm; localtime_r(&now, &tm);
+	char m[32]; strftime(m, sizeof m, "%B %Y", &tm);
+	lv_obj_t *cal = widget(nc_panel, 0, 178, "");
+	lv_obj_t *t = text(cal, m, F14, 0xff3b30); lv_obj_set_pos(t, 16, 12);
+	static const char *dn[] = { "S", "M", "T", "W", "T", "F", "S" };
+	for (int i = 0; i < 7; i++) { t = text(cal, dn[i], F12, 0x8e8e93); lv_obj_set_pos(t, 22 + i * 41, 38); }
+	struct tm f = tm; f.tm_mday = 1; mktime(&f);
+	int days = 31; { struct tm n = tm; n.tm_mon++; n.tm_mday = 0; mktime(&n); days = n.tm_mday; }
+	for (int d = 1; d <= days; d++) {
+		int cell = f.tm_wday + d - 1, cx = 14 + (cell % 7) * 41, cy = 58 + (cell / 7) * 20;
+		char ds[4]; snprintf(ds, sizeof ds, "%d", d);
+		if (d == tm.tm_mday) { lv_obj_t *c = box(cal, cx + 1, cy - 1, 22, 20, 0xff3b30, LV_OPA_COVER, 10); (void)c; }
+		t = text(cal, ds, F12, d == tm.tm_mday ? 0xffffff : 0x1d1d1f); lv_obj_set_pos(t, cx + (d < 10 ? 8 : 4), cy + 1);
+	}
+	/* live system widget */
+	lv_obj_t *sy = widget(nc_panel, 190, 112, "XNU 12377 · WebAssembly · live");
+	nc_sysk = text(sy, "Uptime\nProcesses\nMemory free\nWindows", F14, 0x6e6e73); lv_obj_set_pos(nc_sysk, 16, 30); lv_obj_set_style_text_line_space(nc_sysk, 1, 0);
+	nc_sys = text(sy, "", F14, 0x1d1d1f); lv_obj_set_pos(nc_sys, 150, 30); lv_obj_set_width(nc_sys, 150);
+	lv_obj_set_style_text_align(nc_sys, LV_TEXT_ALIGN_RIGHT, 0); lv_obj_set_style_text_line_space(nc_sys, 1, 0);
+	lv_timer_create(nc_tick, 1000, NULL);
+	t = text(nc_panel, "Notifications", F14, 0xffffff); lv_obj_set_pos(t, 6, 314);
+	lv_obj_set_style_text_opa(t, 230, 0);
+	nc_list = box(nc_panel, 0, 336, 316, H - 40 - 336, 0, LV_OPA_TRANSP, 0);
+	lv_obj_add_flag(nc_list, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+	lv_obj_add_flag(clock, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_event_cb(clock, nc_click, LV_EVENT_CLICKED, NULL);
+	lv_obj_set_ext_click_area(clock, 4);
+}
+
+static void reap_tick(lv_timer_t *t) { (void)t; reap(); }
+static void welcome_cb(lv_timer_t *t)
+{
+	(void)t;
+	notify(icon_about, "Welcome to Darwin", "XNU 12377, compiled to WebAssembly, booted in this tab. The apps are real arm64 and x86-64 Mach-O.");
+}
+static void reap_tick(lv_timer_t *t);
+/* remember launched apps by pid so a crash can be reported when the child is reaped */
+static struct { int pid; char name[32]; const uint32_t *icon; } launched[16];
+static void remember_launch(int pid, const char *name, const uint32_t *icon)
+{
+	static int k; launched[k].pid = pid; snprintf(launched[k].name, sizeof launched[k].name, "%s", name); launched[k].icon = icon; k = (k + 1) % 16;
+}
+static void reap(void)
+{
+	int st; pid_t pid;
+	while ((pid = waitpid(-1, &st, WNOHANG)) > 0)
+		for (int i = 0; i < 16; i++) if (launched[i].pid == pid) {
+			launched[i].pid = 0;
+			if (WIFSIGNALED(st)) {
+				char t[64], b[160]; int sig = WTERMSIG(st);
+				snprintf(t, sizeof t, "%s quit unexpectedly", launched[i].name);
+				snprintf(b, sizeof b, "Signal %d (%s), pid %d. The backtrace is in the console.", sig, sig == SIGSEGV ? "SIGSEGV" : sig == SIGBUS ? "SIGBUS" : sig == SIGILL ? "SIGILL" : sig == SIGABRT ? "SIGABRT" : "signal", pid);
+				notify(launched[i].icon, t, b);
+			}
+		}
+}
 
 /* ---------------------------------------------------------------- menu bar, dock, cursor */
 static void clock_tick(lv_timer_t *t)
@@ -996,6 +1199,7 @@ static void on_key(unsigned code)
 	if (shortcut(code)) return;
 	if (spot_key(code)) return;
 	if (mc_on == 1 && code == 27) { mc_toggle(NULL); return; }
+	if (nc_on && code == 27) { nc_toggle(); return; }
 	if (code >= 0xE010 && !(focused && focused->on_keyup)) return;   /* bare modifiers: only apps want them */
 	if (focused && focused->on_key && !lv_obj_has_flag(focused->obj, LV_OBJ_FLAG_HIDDEN)) focused->on_key(focused, code);
 }
@@ -1518,6 +1722,8 @@ int main(int argc, char **argv)
 	clock_l = text(mb, "", F14, 0xffffff); lv_obj_align(clock_l, LV_ALIGN_RIGHT_MID, -14, 0);
 	lv_obj_set_width(clock_l, 170); lv_obj_set_style_text_align(clock_l, LV_TEXT_ALIGN_RIGHT, 0);
 	lv_timer_create(clock_tick, 1000, NULL); clock_tick(NULL);
+	nc_setup(clock_l);
+	lv_timer_create(reap_tick, 200, NULL);
 
 	/* windows */
 	win_t *about = window("About This Mac", 30, 292, 530, 260, 0); about_build(about);
@@ -1565,6 +1771,7 @@ int main(int argc, char **argv)
 		}
 	lv_timer_handler();
 	printf("desktop: %ux%u, first frame in %.0f ms\n", W, H, tick_ms() - t0);
+	if (!getenv("DESKTOP_QUIET")) lv_timer_set_repeat_count(lv_timer_create(welcome_cb, 1400, NULL), 1);
 	fflush(stdout);
 	int stats = getenv("DESKTOP_STATS") != NULL;
 	double st_t0 = tick_ms(), st_pump = 0, st_lv = 0, st_sleep = 0; int st_n = 0;

@@ -497,3 +497,16 @@ bsd/dev/wasm/kern_machdep.c):
 - **Crash reporter (macapp/crash.h):** the desktop and every AppKit-lite app print `NAME: crashed: signal N at pc/lr/sp fault esr bt …` (arm64) or rip/rsp/rbp (x86) from a sigaltstack handler, then re-raise. Verified with /usr/bin/crashtest.
 - **Instrumentation (xnu-src):** claim_identity logs why it retries (other-thread lock with owner ctid, relocate kr, no object) and any claim slower than 1 ms.
 - Headless proof: /tmp/menu and /tmp/spot PNGs (to be copied into demo/proof with the new hero).
+
+## 2026-12-02 17:48 -03: notifications, Notification Center, crash banners
+- **Banners:** top-right cards slide in with an overshoot (380 ms), stack up to 3, auto-dismiss after 5 s, and dismiss on click.
+  - Sent on boot ("Welcome to Darwin") and when an Intel app starts ("Life is an Intel app … kwemu's JIT").
+  - When an app dies by a signal, the desktop reaps it on a 200 ms timer: "Life quit unexpectedly: Signal 11 (SIGSEGV), pid 5". Verified 6/8 runs with `kill -SEGV` from zsh, alongside Life's own crash line (`Life: crashed: signal 11 at rip …`).
+  - Bug found on the way: reaping lived in the Terminal poll, which returns early when Terminal isn't open.
+- **Notification Center:** click the clock. The panel slides from the right with:
+  - a month calendar (today in red);
+  - a live "XNU 12377 · WebAssembly" widget (uptime, process count from KERN_PROC_ALL, free memory from vm.page_free_count, visible windows);
+  - the notification history with relative times.
+  Esc or a click outside closes it.
+- **Found while testing:** the desktop once died at startup with SIGILL at the first instruction of lv_draw_sw_blend (`sub sp, sp, #0xb0`, esr 0x2000000). That is valid code, so the fetch saw the wrong bytes. crash.h now dumps the instruction words at pc on SIGILL.
+- Another boot panicked in claim_identity: `owner ctid 0`, i.e. the object is locked *shared*. Hypothesis: vm_fault holds the object shared, then pmap/zalloc needs an identity page of that same object, and the exclusive try-lock can never succeed. The kernel now records the last shared locker per object and prints "last shared locker is me" on retries; 12-run stress test running.
