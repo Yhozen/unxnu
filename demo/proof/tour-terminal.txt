@@ -23,7 +23,7 @@ vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
 VM bootstrap: 73 maps, 128 entries and 16 nodes available
 Maximum number of VM swap files: 100
 vm: "vm_compressor_mode" is 4
-VM bootstrap done: 71 maps, 109 entries and 14 nodes left
+VM bootstrap done: 71 maps, 109 entries and 12 nodes left
 standard timeslicing quantum is <ptr> us
 standard background quantum is 2500 us
 Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
@@ -60,7 +60,7 @@ ifnet_attach: All kernel threads created for interface gif0 have been scheduled 
 skip attaching fsw to lo0 using legacy TX model
 ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at least once.
 ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
-kwramfs: 200 files from the initrd (<ptr> KiB)
+kwramfs: 205 files from the initrd (<ptr> KiB)
 IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
 IOServicePH::systemPowerChange to 0x30
 IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
@@ -111,7 +111,7 @@ float: pi=3.1415926536 sqrt(2)=1.41421356237 exp(1)=2.71828182845905 sin(1)=0.84
 long double 1/3 = 0.33333333333333333334
 static var = 42
 setjmp/longjmp ok
-time: 1796229047
+time: 1796231074
 file roundtrip: written by x86
 errno path ok: No such file or directory
 child pid 15
@@ -128,6 +128,9 @@ parent: child 15 exited 3
 == 5b. pthreads (new): 4 workers, mutex, condvar barrier, keys, join, detach; both ISAs
 wasm: 4 threads, mutex counter 80000 (expect 80000), checksum 99999006, detached thread ran: yes
 x86_64: 4 threads, mutex counter 80000 (expect 80000), checksum 99999006, detached thread ran: yes
+   __thread (Mach-O TLV without dyld: musl static TLS + __tlv_bootstrap):
+arm64 __thread: main counter 1001 (expect 1001), name "main", zeroed[0] 0, 64-aligned yes, PASS
+x86_64 __thread: main counter 1001 (expect 1001), name "main", zeroed[0] 0, 64-aligned yes, PASS
 
 == 6. Mixed-architecture pipeline: x86_64 busybox | arm64 busybox | x86_64 busybox
    $ busybox-x86_64 seq 1 20000 | /bin/busybox grep 7 | busybox-x86_64 sha256sum
@@ -140,21 +143,29 @@ x86_64: 4 threads, mutex counter 80000 (expect 80000), checksum 99999006, detach
    its child bash: 5.2.37(2)-release as x86_64
    arch -arm64 uname -m: wasm   (arm64 reports wasm)
 
-== 7b. Real programs from source: SQLite 3.50.4 and Lua 5.4.7, universal, both slices
+== 7b. Real programs from source: SQLite, Lua, QuickJS, MicroPython, universal, both slices
    $ sqlite3 < demo.sql              (recursive CTE, 20000 rows, aggregates)
 20000|866651338|2477,4954,7431,9908,12385,14862,17339,19816
    $ arch -x86_64 sqlite3 < demo.sql
 20000|866651338|2477,4954,7431,9908,12385,14862,17339,19816
    $ lua demo.lua; arch -x86_64 lua demo.lua
-Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.30 s
-Lua 5.4: fib(24)=46368, 3000th prime=27449, 1.91 s
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.33 s
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 1.85 s
+   $ qjs demo.js; arch -x86_64 qjs demo.js    (QuickJS: JavaScript in Darwin in wasm in JavaScript)
+QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 0.493 s 
+QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 1.331 s 
+   $ micropython demo.py; arch -x86_64 micropython demo.py   (Python, _thread on bsdthreads)
+MicroPython 1.29.0: {"fib16": 987, "big": 976371285, "threads": [[0, 1076], [1, 8262], [2, 8549], [3, 8874]]} re=121 sha256=031f55db7f8d 0.13 
+s 
+MicroPython 1.29.0: {"fib16": 987, "big": 976371285, "threads": [[0, 1076], [1, 8262], [2, 8549], [3, 8874]]} re=121 sha256=031f55db7f8d 0.35 
+s 
 
 == 8. CoreMark, same source, both ISAs (short run; >=10 s runs are in the README)
    arm64 :
-Iterations/Sec   : 1442.307692
+Iterations/Sec   : 1481.481481
 seedcrc          : 0xe9f5
    x86_64:
-Iterations/Sec   : 188.383046
+Iterations/Sec   : 191.693291
 seedcrc          : 0xe9f5
 
 == Done. Try: arch -x86_64 uhello | busybox-x86_64 ls -la / | coremark-x86_64 0 0 0x66 300

@@ -1,14 +1,14 @@
-[    0.039250] kwemu: features fp asimd aes pmull sha1 sha2 crc32 atomics cpuid sha3 sha512 (kwe
+[    0.076655] kwemu: features fp asimd aes pmull sha1 sha2 crc32 atomics cpuid sha3 sha512 (kwe
 mu implements 0xff, enabled 0xff)
-[    0.040725] Memory: 2052048K/2097088K available (0K kernel code, 671K rwdata, 836K rodata, 24
+[    0.078465] Memory: 2052048K/2097088K available (0K kernel code, 671K rwdata, 836K rodata, 24
 K init, 9529K bss, 44416K reserved, 0K cma-reserved)
-[    0.043860] devtmpfs: initialized
-[    0.045185] posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
-[    0.045285] futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
-[    0.045925] NET: Registered PF_NETLINK/PF_ROUTE protocol family
-[    0.082330] usbcore: registered new interface driver usbfs
-[    0.082465] usbcore: registered new interface driver hub
-[    0.082500] usbcore: registered new device driver usb
+[    0.086240] devtmpfs: initialized
+[    0.092200] posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.092315] futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
+[    0.092895] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.105835] usbcore: registered new interface driver usbfs
+[    0.105955] usbcore: registered new interface driver hub
+[    0.106000] usbcore: registered new device driver usb
 base ~ # uname -a
 Linux unkernel 7.3.4+ #603f80190af8 Mon Nov 30 11:42:45 UTC 2026 aarch64 Linux
 base ~ # echo hello from both kernels | sha256sum
@@ -20,14 +20,20 @@ aarch64
 base ~ # time sqlite3 < /opt/ports/share/demo.sql
 20000|866651338|2477,4954,7431,9908,12385,14862,17339,19816
 3.50.4
-real    0m 0.54s
-user    0m 0.52s
+real    0m 0.73s
+user    0m 0.71s
 sys     0m 0.00s
 base ~ # time lua /opt/ports/share/demo.lua
-Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.43 s
-real    0m 0.43s
-user    0m 0.43s
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.44 s
+real    0m 0.45s
+user    0m 0.45s
 sys     0m 0.00s
+base ~ # qjs /opt/ports/share/demo.js on Linux $(uname -m)
+QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 0.775 s on Linu
+x aarch64
+base ~ # micropython /opt/ports/share/demo.py on Linux $(uname -m)
+MicroPython 1.29.0: {"fib16": 987, "big": 976371285, "threads": [[0, 1076], [1, 8262], [2, 8549]
+, [3, 8874]]} re=121 sha256=031f55db7f8d 0.19 s on Linux aarch64
 base ~ # echo WH-$((6*7)); cat /proc/version | gzip -9 | base64; echo WH-$((7*7))
 WH-42
 H4sIAAAAAAACAz1Oy26DMBC89ytW6gVEY9ZeGxtOlZoj7an5AMBLQkoNIoByyreHqkouo5HmWXZh
@@ -36,14 +42,14 @@ eePrKG8PiySDMhcO4zcoy/2z5DTP46VI02M3n5ZaNMNv2vfrP+zGaThzM4tNBMu5yWvjK9+03jPJ
 TLVEmTFcO2Y0Hp20zlIcw2uG1LptDqvWwed2+WtYgRCkLLQqtIHD9wf8PXu5A9pDUEYLAQAA
 WH-49
 base ~ # rm -f /tmp/wh
-base ~ # echo H4sIAAAAAAAAAy3LTQ6CMBAG0D2n+Ja4kJS/AhJ23sNMZdBGOpKWWr29 >> /tmp/wh
-base ~ # echo MXH7kncmn6ygaoumUEgUXLbZGWV3go8iVm7Y74x3ry+6QVjtlZE/Erv4 >> /tmp/wh
-base ~ # echo Myz+KTtY5sOIKOQYR4dAn/AfIxZ5lTR1ZEzV6lrxYMioOvsClgvwkngA >> /tmp/wh
-base ~ # echo AAA= >> /tmp/wh
+base ~ # echo H4sIAAAAAAAAAy3LSw6CMBRG4Tmr+Ic6kFQe9dEwYx/mVi7aSK+kpRZ3 >> /tmp/wh
+base ~ # echo ryYOz5ecnkJ2gqotm1IhU/TF7IZvnxGSiJMbljtjPeqLbhAnd2VsHpl9 >> /tmp/wh
+base ~ # echo +hnG8JQFLMPWIAl5xs4j0jv+D4NRXnvqDmRt1epa8cmSVXXxAWD5Uml4 >> /tmp/wh
+base ~ # echo AAAA >> /tmp/wh
 base ~ # echo '--- arrived from Darwin, decoded by Linux busybox:'; base64 -d /tmp/wh | gunzip
 --- arrived from Darwin, decoded by Linux busybox:
 Darwin 25.4.0 wasm
-pid 17: running the x86_64 slice (kwemu x86 front end); uname -m says x86_64; fnv1a=7abb25630e9b
+pid 25: running the x86_64 slice (kwemu x86 front end); uname -m says x86_64; fnv1a=7abb25630e9b
 ab03
 base ~ # echo WH-$((6*7)); rm -f /tmp/w.db; /opt/ports/bin/sqlite3 /tmp/w.db "create table hop(n
  integer primary key, kernel, isa, binary); insert into hop(kernel,isa,binary) values('Linux 7.3
@@ -55,13 +61,12 @@ cmXfF5dsKhc7tYkTF284DfvzkOf9QRSya9QNa5OqtbKcWL2X9sxbdQ7cY43aBawPMuCFNm7QeN3m
 d3IBAAAAAAAAgL9WEVmqVf1Im+OJu82WlHa56bTDaPQAszayZwAgAAA=
 WH-49
 base ~ # rm -f /tmp/wh
-base ~ # echo H4sIAAAAAAAAA+3XQUrDQBQG4DdpiyupEKFGF76lQixoSuLSKnEVW9QK >> /tmp/wh
-base ~ # echo 7mRaRjPYTMs0Qrt028t4jx7EczgBS9116+L/eDMw758L/I/3mS4Vv05s >> /tmp/wh
-base ~ # echo IUuOaI+EoCtmIqq749GG+N39fW9Tp/Zyf7f63PwiNwAAAAAAAACwXV/s >> /tmp/wh
-base ~ # echo tHxffDZKORyrfDJ14908pN1ByoPudZayW5wY1qZUb8ry1OpC2gW/q0Xo >> /tmp/wh
-base ~ # echo LmvUOGQ9kyEPtXHBadXNa1U3/26u0M8BAAAAAAAA/oWg1qDjVvDce+Lz >> /tmp/wh
-base ~ # echo iyhJpC3izp0c5Wf9Q89FwSaaX8Yv6+xAuOzIz7T5mHPSjqS0ozzupNnt >> /tmp/wh
-base ~ # echo D04jOs8AIAAA >> /tmp/wh
+base ~ # echo H4sIAAAAAAAAA+3XvUoDQRAH8NmLwSqccIImFk4Z4QzohTtLEzmrM0GN >> /tmp/wh
+base ~ # echo YCebsHqLySZsTkhKW1/G9/BBfA4nlWCT1uL/Y2ZgPl5g7m8LWxl+nvuZ >> /tmp/wh
+base ~ # echo rjihPVKKLpmJqCYZ0C8lufOn36ZGnY/9xuY4/CQJAAAAAAAAANhuqHYP >> /tmp/wh
+base ~ # echo oki91ys9nppyvpAIru7y3ijnUa9f5CyDtmPrKvNiPC+8nWm/5lezjqV4 >> /tmp/wh
+base ~ # echo Z6Yx26WOeWydLE42v3kQflH4LQUAAAAAAAAA/rlWUKfjZvNx8MBn50mW >> /tmp/wh
+base ~ # echo rS7Sp7R7oyfl6fBQye4oKqx7W3HWSbT2kzLt5sX1D2scdhsAIAAA >> /tmp/wh
 base ~ # echo '--- w.db came back from Darwin:'; base64 -d /tmp/wh | gunzip > /tmp/w.db && /opt/
 ports/bin/sqlite3 -box /tmp/w.db "select n, kernel, isa, binary from hop order by n;"
 --- w.db came back from Darwin:
@@ -70,6 +75,5 @@ ports/bin/sqlite3 -box /tmp/w.db "select n, kernel, isa, binary from hop order b
 ├───┼───────────┼─────────┼────────┤
 │ 1 │ Linux 7.3 │ aarch64 │ ELF    │
 │ 2 │ XNU 12377 │ x86_64  │ Mach-O │
-│ 3 │ XNU 12377 │ arm64   │ Mach-O │
 └───┴───────────┴─────────┴────────┘
 base ~ # 

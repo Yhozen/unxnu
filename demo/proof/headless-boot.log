@@ -1,94 +1,94 @@
-[   0.12] [wasm_init]
-[   0.12] [cpu_data_init]
-[   0.12] [PE_init_platform]
-[   0.12] [thread_bootstrap]
-[   0.12] [cpu_bootstrap]
-[   0.12] [rtclock_early_init]
-[   0.12] [kernel_startup_bootstrap]
-[   0.12] [timer_call_init]
-[   0.12] [cpu_init]
-[   0.12] [processor_bootstrap]
-[   0.13] [wasm_memory_init]
-[   0.13] [wasm_lock_timeouts]
+[   0.11] [wasm_init]
+[   0.11] [cpu_data_init]
+[   0.11] [PE_init_platform]
+[   0.11] [thread_bootstrap]
+[   0.11] [cpu_bootstrap]
+[   0.11] [rtclock_early_init]
+[   0.11] [kernel_startup_bootstrap]
+[   0.11] [timer_call_init]
+[   0.11] [cpu_init]
+[   0.11] [processor_bootstrap]
+[   0.12] [wasm_memory_init]
+[   0.12] [wasm_lock_timeouts]
 [   0.13] [kernel_startup_initialize_upto]
 [   0.13] [PE_create_console]
 [   0.13] [PE_init_printf]
-[   0.14] wasm: 256 MiB of memory, kernel image 3004 KiB
-[   0.14] [PE_init_platform]
-[   0.14] [cpu_timebase_init]
-[   0.14] [PE_init_cpu]
-[   0.14] Darwin Kernel Version 25.4.0: Wed Dec 02 16:05:58 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_WASM
-[   0.16] pmap_startup() init/release time: <ptr> microsec
-[   0.16] vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
-[   0.17] VM bootstrap: 73 maps, 128 entries and 16 nodes available
-[   0.17] Maximum number of VM swap files: 100
-[   0.17] vm: "vm_compressor_mode" is 4
-[   0.18] VM bootstrap done: 71 maps, 109 entries and 14 nodes left
-[   0.19] standard timeslicing quantum is <ptr> us
-[   0.19] standard background quantum is 2500 us
-[   0.19] Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
-[   0.19] Long logs support configured: size: <ptr>
-[   0.19] Firehose configured: 16 chunks, 8 io pages
-[   0.19] OSLog stream configured: stream: <ptr> bytes, cache: 2112 bytes
-[   0.19] [trap_telemetry] trap_telemetry_init
-[   0.20] mig_table_max_displ = 90 mach_kobj_count = 384
-[   0.22] Can't read booter memory map.
-[   0.23] vm: creating swapout thread
-[   0.23] vm: creating swapfile creation thread
-[   0.23] vm: creating swapfile GC thread
-[   0.23] lockdown_mode: error getting state from nvram
-[   0.23] lockdown_mode: lockdown mode in nvram is off
-[   0.23] trust cache: no image4/AMFI interface, trust caches disabled
-[   0.23] unable to find chosen/memory-map in the device tree: -1
-[   0.23] Copyright (c) 1982, 1986, 1989, 1991, 1993
-[   0.23] 	The Regents of the University of California. All rights reserved.
-[   0.23] 
-[   0.23] MAC Framework successfully initialized
-[   0.25] using 1310 buffer headers and 1310 cluster IO buffer headers
-[   0.27] IOResources: not registry member at registerService()
-[   0.27] ktriage_register_subsystem_strings: set subsystem 8 strings
-[   0.27] mbinit: done [64 MB total pool size, (42/21) split]
-[   0.27] New aio workqueue implementation selected
-[   0.28] dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
-[   0.28] dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
-[   0.29] waitForSystemMapper
-[   0.29] Backtrace 0x0 0x0 0x0 0x0 0x0 0x0 0x0
-[   0.30]          can't perform kext scan: no kext summaryIOResources: not registry member at registerService()
-[   0.31] ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
-[   0.31] ifnet_attach: Waiting for all kernel threads created for interface gif0 to get scheduled at least once.
-[   0.31] ifnet_attach: All kernel threads created for interface gif0 have been scheduled at least once. Proceeding.
-[   0.31] skip attaching fsw to lo0 using legacy TX model
-[   0.32] ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at least once.
-[   0.32] ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
-[   0.33] kwramfs: 200 files from the initrd (<ptr> KiB)
-[   0.34] IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
-[   0.34] IOServicePH::systemPowerChange to 0x30
-[   0.34] IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
-[   0.36] vm: initializing swap
-[   0.36] vm: starting swapout thread
-[   0.36] vm: starting swapfile creation thread
-[   0.36] vm: starting swapfile GC thread
-[   0.36] VM Swap Subsystem is ON
-[   0.36] load_init_program: attempting to load /sbin/launchd
-[   0.44] [first prompt]
-[   0.45] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004huuname -srm[?2004l
-[   0.46] Darwin 25.4.0 wasm
-[   0.46] [done in 0.01s: uname -srm]
-[   0.50] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004haarch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch[?2004l
-[   0.50] arm64
-[   0.53] x86_64
-[   0.54] arm64
-[   0.54] [done in 0.08s: arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch]
-[   0.54] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004hssigtest[?2004l
-[   0.57] 1. SIGUSR1 handler ran: yes (sig 30), double across handler: 3.25
-[   1.57] 2. pause() interrupted by SIGALRM: r=-1 errno=Interrupted system call, handler count 1
-[   1.57] 3. siglongjmp out of SIGINT handler: returned 2
-[   1.57]    SIGINT unblocked again after siglongjmp: yes
-[   1.57] 4. SIGCHLD with SA_SIGINFO: sig=20 si_pid=8 (child 8) exit=9
-[   1.57] 5. default action: child killed by signal 15 (Terminated)
-[   1.58] [done in 1.04s: sigtest]
-[   1.58] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004hddate[?2004l
-[   1.58] Wed Dec  2 16:30:45 UTC 2026
-[   1.58] [done in 0.01s: date]
-[   1.58] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004h
-[   1.58] [jit on: 4 compiles, 57 KiB, 12 ms compiling, 0 frees, 0 failures]
+[   0.13] wasm: 256 MiB of memory, kernel image 3004 KiB
+[   0.13] [PE_init_platform]
+[   0.13] [cpu_timebase_init]
+[   0.13] [PE_init_cpu]
+[   0.13] Darwin Kernel Version 25.4.0: Wed Dec 02 16:05:58 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_WASM
+[   0.14] pmap_startup() init/release time: <ptr> microsec
+[   0.14] vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
+[   0.15] VM bootstrap: 73 maps, 128 entries and 16 nodes available
+[   0.15] Maximum number of VM swap files: 100
+[   0.15] vm: "vm_compressor_mode" is 4
+[   0.15] VM bootstrap done: 71 maps, 109 entries and 12 nodes left
+[   0.17] standard timeslicing quantum is <ptr> us
+[   0.17] standard background quantum is 2500 us
+[   0.17] Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
+[   0.17] Long logs support configured: size: <ptr>
+[   0.17] Firehose configured: 16 chunks, 8 io pages
+[   0.17] OSLog stream configured: stream: <ptr> bytes, cache: 2112 bytes
+[   0.17] [trap_telemetry] trap_telemetry_init
+[   0.17] mig_table_max_displ = 90 mach_kobj_count = 384
+[   0.19] Can't read booter memory map.
+[   0.19] vm: creating swapout thread
+[   0.19] vm: creating swapfile creation thread
+[   0.19] vm: creating swapfile GC thread
+[   0.20] lockdown_mode: error getting state from nvram
+[   0.20] lockdown_mode: lockdown mode in nvram is off
+[   0.20] trust cache: no image4/AMFI interface, trust caches disabled
+[   0.20] unable to find chosen/memory-map in the device tree: -1
+[   0.20] Copyright (c) 1982, 1986, 1989, 1991, 1993
+[   0.20] 	The Regents of the University of California. All rights reserved.
+[   0.20] 
+[   0.20] MAC Framework successfully initialized
+[   0.21] using 1310 buffer headers and 1310 cluster IO buffer headers
+[   0.21] IOResources: not registry member at registerService()
+[   0.21] ktriage_register_subsystem_strings: set subsystem 8 strings
+[   0.21] mbinit: done [64 MB total pool size, (42/21) split]
+[   0.21] New aio workqueue implementation selected
+[   0.21] dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+[   0.22] dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+[   0.22] waitForSystemMapper
+[   0.22] Backtrace 0x0 0x0 0x0 0x0 0x0 0x0 0x0
+[   0.23]          can't perform kext scan: no kext summaryIOResources: not registry member at registerService()
+[   0.23] ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+[   0.24] ifnet_attach: Waiting for all kernel threads created for interface gif0 to get scheduled at least once.
+[   0.24] ifnet_attach: All kernel threads created for interface gif0 have been scheduled at least once. Proceeding.
+[   0.24] skip attaching fsw to lo0 using legacy TX model
+[   0.25] ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at least once.
+[   0.25] ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
+[   0.25] kwramfs: 205 files from the initrd (<ptr> KiB)
+[   0.26] IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+[   0.26] IOServicePH::systemPowerChange to 0x30
+[   0.26] IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+[   0.27] vm: initializing swap
+[   0.27] vm: starting swapout thread
+[   0.27] vm: starting swapfile creation thread
+[   0.27] vm: starting swapfile GC thread
+[   0.27] VM Swap Subsystem is ON
+[   0.27] load_init_program: attempting to load /sbin/launchd
+[   0.34] [first prompt]
+[   0.34] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004huuname -srm[?2004l
+[   0.35] Darwin 25.4.0 wasm
+[   0.35] [done in 0.02s: uname -srm]
+[   0.37] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004haarch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch[?2004l
+[   0.37] arm64
+[   0.39] x86_64
+[   0.40] arm64
+[   0.40] [done in 0.05s: arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch]
+[   0.40] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004hssigtest[?2004l
+[   0.41] 1. SIGUSR1 handler ran: yes (sig 30), double across handler: 3.25
+[   1.41] 2. pause() interrupted by SIGALRM: r=-1 errno=Interrupted system call, handler count 1
+[   1.41] 3. siglongjmp out of SIGINT handler: returned 2
+[   1.41]    SIGINT unblocked again after siglongjmp: yes
+[   1.41] 4. SIGCHLD with SA_SIGINFO: sig=20 si_pid=8 (child 8) exit=9
+[   1.42] 5. default action: child killed by signal 15 (Terminated)
+[   1.42] [done in 1.02s: sigtest]
+[   1.42] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004hddate[?2004l
+[   1.42] Wed Dec  2 17:04:32 UTC 2026
+[   1.42] [done in 0.01s: date]
+[   1.42] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004h
+[   1.42] [jit on: 4 compiles, 57 KiB, 3 ms compiling, 0 frees, 0 failures]

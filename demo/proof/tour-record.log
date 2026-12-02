@@ -1,7 +1,7 @@
-[0.79] page loaded
-[0.80] console: Failed to load resource: the server responded with a status of 404 (Not Found)
-[1.52] READY ["kernel + rootfs fetched: 0.21 s","\"Darwin Kernel Version…\": 0.30 s","load_init_program: 0.57 s","zsh prompt: 0.68 s","kwemu JIT (wasm blocks): –","xnu-x86.wasm: 10.85 MiB","rootfs-x86.cpio: 12.93 MiB"]
-[1.65] $ tour
-[11.83] prompt back
-[16.49] video: 78 frames, 11.5 s
-[16.61] done
+[0.59] page loaded
+[0.60] console: Failed to load resource: the server responded with a status of 404 (Not Found)
+[1.55] READY ["kernel + rootfs fetched: 0.44 s","\"Darwin Kernel Version…\": 0.51 s","load_init_program: 0.77 s","zsh prompt: 0.92 s","kwemu JIT (wasm blocks): –","xnu-x86.wasm: 10.85 MiB","rootfs-x86.cpio: 16.68 MiB"]
+[1.71] $ tour
+[13.49] prompt back
+[17.88] video: 94 frames, 13.7 s
+[18.02] done
