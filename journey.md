@@ -426,3 +426,11 @@ bsd/dev/wasm/kern_machdep.c):
 - Headless proof tool: `macapp/try.sh SCENE OUT` (build, pack rootfs, run `demo/tools/fb-node.mjs` with `macapp/scene.py` events). Measured (Node, JIT on): first desktop frame 884 ms after launch; the tour scene: 1108 frames presented in ~29 s.
 - Fixed on the way: LV_CONF_PATH quoting through sh -c (use LV_CONF_INCLUDE_SIMPLE); zsh PROMPT_SP blanks put the cursor at the far right (trim).
 - Known: busybox `uname -a` prints "GNU/Linux" as its OS field (busybox's own string); zsh printed "bad format for autoloadable feature: executable_path" once. Scene timing drifts when the guest is busy (the Node event loop shares the thread).
+
+## 2026-12-02 15:24 — Page, step 3: new hero page (unkernel.dev's look)
+- `demo/web/index.html` + `mac.css` + `mac.js`: one hero view — XNU's display (the /dev/fb0 canvas) in a rounded glass frame; while it boots, the kernel's log streams over it (Geist Mono), then the desktop fades in. Top bar + status plate (dot, "Darwin up in … · desktop in …", JIT blocks), and links Console / Teleport / Proof. A glass pill of demos: Desktop, Console, pisetta, Teleport. The console is a glass card (xterm) over the page.
+- Look adapted from unkernel's page (yhozen-unkernel/web/src/style.css, MIT, © 2026 Pooya Parsa): tokens, glass material, top bar, Dock pill, the default + Aurora wallpaper gradients. License at demo/web/vendor/unkernel-web-LICENSE-MIT. Fonts: Geist / Geist Mono (OFL, demo/web/fonts + Geist-OFL.txt).
+- Input: pointer events scaled to 1024×640, moves coalesced per animation frame; keys → kwfb key codes (ctrl-letters, arrows). The page hides the browser cursor over the display (the framebuffer draws its own).
+- Old page kept as `console.html` (record.mjs, probe-tty.mjs repointed). serve.mjs: /proof/ route, .ttf.
+- `demo/tools/record-mac.mjs`: Chromium (puppeteer-core), real CDP mouse/keyboard tour, screenshots, console dump, optional mp4. Measured, headless Chromium 1440×900: **Darwin up in 0.82 s · desktop in 2.02 s** (page marks: banner 0.38, launchd 0.72, prompt 0.82, first frame 1.88 s in the worker); 426 frames during a 36 s tour; calculator 12*3.5 = 42 and zsh output in the Terminal window, checked in the screenshots.
+- Fixed: boot-log escapes split across chunks (strip the accumulated tail).
