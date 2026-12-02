@@ -452,3 +452,8 @@ bsd/dev/wasm/kern_machdep.c):
 - Rebuilding xu/build (`build-userland.py` for arm64, then XNU_ARCH=x86_64) in the background.
 - New: `backup.sh` writes git bundles of this repo and xnu-src into the bot's persistent store after each commit, so another restore can't lose commits.
 - Found earlier (before the restore): `gzip -9c F > /tmp/a.gz` failed with `write error: No space left on device`. kwramfs returns ENOSPC when `kalloc_data` fails while doubling a file's buffer. Six pipe runs gave identical gzip digests (pipes looked fine in that run). Testing with `tests/fs.sh` once the build is back.
+
+## 2026-12-02 16:38 -03 — xu/build rebuilt
+- build-userland.py arm64 and x86_64 finished; rebuild.sh (kernel 946 sources, 0 failed) finished rc=0. demo/kernel/xnu-x86.wasm is 11,381,323 B (same as before); rootfs-x86.cpio is 51,433,220 B (with Doom.app, 17.2 MB WAD).
+- fb-node used to wait for a display frame before checking --until, so console-only runs always lasted until --max. Fixed.
+- `arch -x86_64 zsh -fc 'uhello'` ×30 in a row: no bus error (0.7 s total).
