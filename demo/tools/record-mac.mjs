@@ -63,7 +63,7 @@ if (video) { await cdp.send('Page.stopScreencast'); const dir = fs.mkdtempSync('
   frames.forEach((f, i) => { const p = path.join(dir, `f${String(i).padStart(5, '0')}.jpg`); fs.writeFileSync(p, Buffer.from(f.data, 'base64'));
     const dur = i + 1 < frames.length ? Math.max(0.02, frames[i + 1].t - f.t) : 1.5; list += `file '${p}'\nduration ${dur.toFixed(3)}\n`; });
   list += `file '${path.join(dir, `f${String(frames.length - 1).padStart(5, '0')}.jpg`)}'\n`; fs.writeFileSync(path.join(dir, 'list.txt'), list);
-  const v = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'), '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '20', '-movflags', '+faststart', path.join(out, `${tag}.mp4`)]);
+  const v = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'), '-vf', `fps=30,scale=${VW}:${VH}:force_original_aspect_ratio=decrease,pad=${VW}:${VH}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`, '-c:v', 'libx264', '-crf', '20', '-movflags', '+faststart', path.join(out, `${tag}.mp4`)]);
   console.log(`[${ts()}] video: ${frames.length} frames, ffmpeg exit ${v.status} ${v.stderr}`);
   fs.rmSync(dir, { recursive: true }); }
 await browser.close(); console.log(`[${ts()}] done`);

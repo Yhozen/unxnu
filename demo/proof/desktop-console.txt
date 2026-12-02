@@ -67,7 +67,7 @@ ifnet_attach: Waiting for all kernel threads created for interface stf0 to get s
 east once.
 ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once
 . Proceeding.
-kwramfs: 214 files from the initrd (<ptr> KiB)
+kwramfs: 226 files from the initrd (<ptr> KiB)
 IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
 IOServicePH::systemPowerChange to 0x30
 IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
@@ -78,5 +78,13 @@ vm: starting swapfile creation thread
 vm: starting swapfile GC thread
 VM Swap Subsystem is ON
 load_init_program: attempting to load /sbin/launchd
-localhost# TZ='<-03>3' desktop --open about
-desktop: 1024x640, first frame in 1010 ms
+localhost# TZ='<-03>3' desktop --open about,life
+desktop: launched /Applications/Life.app/Contents/MacOS/Life (pid 4)
+desktop: 1024x640, first frame in 1148 ms
+desktop: launched /Applications/Calculator.app/Contents/MacOS/Calculator (pid 5)
+life (x86_64): 99 generations in 4.97 s (19.9/s)
+life (x86_64): 100 generations in 4.71 s (21.3/s)
+life (x86_64): 100 generations in 4.46 s (22.4/s)
+life (x86_64): 100 generations in 5.03 s (19.9/s)
+life (x86_64): 100 generations in 5.32 s (18.8/s)
+life (x86_64): 100 generations in 6.51 s (15.4/s)
