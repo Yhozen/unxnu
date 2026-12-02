@@ -1,0 +1,22 @@
+localhost# 
+localhost# sigtest
+1. SIGUSR1 handler ran: yes (sig 30), double across handler: 3.25
+2. pause() interrupted by SIGALRM: r=-1 errno=Interrupted system call, handler count 1
+3. siglongjmp out of SIGINT handler: returned 2
+   SIGINT unblocked again after siglongjmp: yes
+4. SIGCHLD with SA_SIGINFO: sig=20 si_pid=15 (child 15) exit=9
+5. default action: child killed by signal 15 (Terminated)
+localhost# race
+coremark-arm64  2000 iterations:   1990.0 it/s  seedcrc 0xe9f5
+coremark-x86_64  300 iterations:    172.9 it/s  seedcrc 0xe9f5
+localhost# neofetch
+
+                              root@localhost
+                              --------------
+  XX   XX  NNN   NN  UU   UU  OS: XNU unkernel wasm
+   XX XX   NNNN  NN  UU   UU  Kernel: Darwin 25.4.0
+    XXX    NN NN NN  UU   UU  Shell: zsh 5.9 
+   XX XX   NN  NNNN  UU   UU  Uptime: 33 secs
+  XX   XX  NN   NNN   UUUUU   Memory: 256 MiB
+
+localhost# 

@@ -29,14 +29,15 @@
         document.title = 'READY · ' + document.title;
         for (const c of queue) send(c + '\n');
       }
-    } else if (m.type === 'log') term.writeln(m.text);
+    } else if (m.type === 'jit') $('#m-jit').textContent = m.on ? `${m.stats.compiles} blocks, ${(m.stats.bytes / 1024).toFixed(0)} KiB` : 'off';
+    else if (m.type === 'log') term.writeln(m.text);
     else if (m.type === 'exit') status.textContent = `XNU exited (${m.code})`;
     else if (m.type === 'error') status.textContent = 'error: ' + m.text;
   };
   for (const c of params.getAll('cmd')) queue.push(c);
   if (params.has('tour')) queue.push('tour');
   status.textContent = 'fetching kernel + rootfs…';
-  worker.postMessage({ type: 'boot', files: { kernel: params.get('kernel') || 'xnu-x86.wasm', initrd: params.get('initrd') || 'rootfs-x86.cpio' } });
-  window.__xnu = { send, get ready() { return ready; } };
+  worker.postMessage({ type: 'boot', files: { kernel: params.get('kernel') || 'xnu-x86.wasm', initrd: params.get('initrd') || 'rootfs-x86.cpio', jit: params.get('jit') !== '0' } });
+  window.__xnu = { send, clear: () => term.clear(), get ready() { return ready; } };
   window.__xnuDump = () => { const b = term.buffer.active; const out = []; for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true)); return out.join('\n').replace(/\n+$/, '\n'); };
 })();

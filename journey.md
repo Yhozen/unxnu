@@ -159,3 +159,13 @@ bsd/dev/wasm/kern_machdep.c):
   Caps = available | SIMD, no env.table (the table's entries are fpcast thunks, so ops calling helpers stay interpreted).
 - First result (short runs, not valid CoreMark): arm64 **1984 it/s** (was ~940, 2.1×), x86-64 212 it/s (was ~169, 1.26×);
   93 compiles, 469 KiB of wasm, 61 ms compiling, 0 failures. Valid ≥10 s runs in progress → logs-coremark-jit.txt.
+- 12:38 valid CoreMark with JIT (logs-coremark-jit.txt): arm64 **2103.3 it/s** (25000 it, 11.89 s), x86-64
+  **214.9 it/s** (2600 it, 12.10 s), both "Correct operation validated". x86/arm64 = 9.8×, in line with Gabriel's own
+  Linux measurement in yhozen .agents/x64.md (CoreMark 3000 it: front end 12× the arm64 build). Tour: 11.5 s → 3.6 s.
+
+## 12:43 — recorded proof in the browser; small scripts for the reel
+- proof/tour.mp4 + tour-*.png (JIT on, tour ≈4 s in Chromium), proof/reel.mp4 (typed demo sequence).
+- Long command lines echo garbled in the tab: the console tty rejects TIOCSWINSZ (`stty cols` → EINVAL), zsh assumes
+  80 columns. Workaround: short commands; `race` (CoreMark both ISAs) and `mixpipe` scripts.
+- Upstream bug noticed, not mine: arm64 busybox `awk` dies (corpse) on LakoMoor's own v0.1.1 release bundle and on my
+  build; the x86-64 busybox awk works. Timing-dependent (did not reproduce under wasm_trace_user). Left alone; noted.

@@ -9,7 +9,7 @@ KWEMU=${KWEMU:-$W/yhozen-unkernel/zig-out/lib/libkwemu.a}
 $W/x86guest/build.sh ${GUESTS:-}
 $W/x86guest/libc-tests/build.sh ${LIBC_TESTS:-hello-musl sigtest}
 $W/x86guest/universal/build.sh >/dev/null
-install -m 755 $W/x86guest/tour.zsh $W/x86guest/root/usr/bin/tour
+for s in tour race mixpipe; do install -m 755 $W/x86guest/$s.zsh $W/x86guest/root/usr/bin/$s; done
 [ -x $W/xu/build/userland-x86_64/busybox/busybox ] && cp $W/xu/build/userland-x86_64/busybox/busybox $W/x86guest/root/usr/bin/busybox-x86_64
 $W/x86guest/coremark/build.sh >/dev/null
 python3 scripts/rootfs.py --extra $W/x86guest/root ${EXTRA:+--extra $EXTRA} --output $W/demo/kernel/rootfs-x86.cpio >/dev/null

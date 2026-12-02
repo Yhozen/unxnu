@@ -14,7 +14,7 @@ header { padding: 18px 24px 10px; border-bottom:1px solid var(--line); display:f
 h1 { margin:0; font-size:26px; letter-spacing:-.02em; }
 h1 .a { color:var(--arm); } h1 .x { color:var(--x86); }
 .sub { color:var(--muted); max-width:62rem; }
-main { display:grid; grid-template-columns: minmax(0,1fr) 360px; gap:16px; padding:16px 24px; }
+main { display:grid; grid-template-columns: minmax(0,1fr) 410px; gap:16px; padding:16px 24px; }
 .term { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#08090b; }
 .bar { display:flex; gap:10px; align-items:center; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line);
   font:13px ui-monospace, "JetBrains Mono", monospace; color:var(--muted); }
@@ -58,18 +58,19 @@ button .t { color:var(--muted); }
         <tr><td>"Darwin Kernel Version…"</td><td id="m-banner">–</td></tr>
         <tr><td>load_init_program</td><td id="m-launchd">–</td></tr>
         <tr><td>zsh prompt</td><td id="m-prompt">–</td></tr>
+        <tr><td>kwemu JIT (wasm blocks)</td><td id="m-jit">–</td></tr>
         <tr><td>xnu-x86.wasm</td><td id="s-kernel">–</td></tr>
         <tr><td>rootfs-x86.cpio</td><td id="s-initrd">–</td></tr>
       </table>
     </div>
     <div class="card" id="demos">
       <h2>Try it</h2>
-      <button data-cmd="tour"><b>tour</b><span class="t">The whole show, ~15 s</span></button>
+      <button data-cmd="tour"><b>tour</b><span class="t">The whole show, ~5 s with the JIT</span></button>
       <button data-cmd="x86hello"><b>x86hello <span class="tag x">x86-64</span></b><span class="t">cpuid, sysctl, Mach traps, mach_msg2, MIG host_info</span></button>
       <button data-cmd="uhello; arch -x86_64 uhello; arch; arch -x86_64 arch"><b>arch -x86_64 uhello <span class="tag a">arm64</span><span class="tag x">x86-64</span></b><span class="t">one universal file, the kernel picks the slice</span></button>
       <button data-cmd="sigtest"><b>sigtest <span class="tag x">x86-64</span></b><span class="t">handlers, siglongjmp, SIGCHLD, EINTR</span></button>
-      <button data-cmd="busybox-x86_64 seq 1 20000 | busybox grep 7 | busybox-x86_64 sha256sum"><b>mixed pipeline</b><span class="t">x86 | arm64 | x86 in one shell pipeline</span></button>
-      <button data-cmd="coremark-arm64 0 0 0x66 600 | grep Iter; coremark-x86_64 0 0 0x66 120 | grep Iter"><b>CoreMark race</b><span class="t">same source, both ISAs</span></button>
+      <button data-cmd="mixpipe"><b>mixed pipeline</b><span class="t">x86 | arm64 | x86 in one shell pipeline</span></button>
+      <button data-cmd="race"><b>CoreMark race</b><span class="t">same source, both ISAs</span></button>
       <button data-cmd="neofetch"><b>neofetch <span class="tag a">arm64</span></b><span class="t">the stock xnu-unkernel userland</span></button>
     </div>
     <div class="card legal">

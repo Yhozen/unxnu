@@ -5,11 +5,11 @@
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
 const a = process.argv.slice(2);
-let url = 'http://127.0.0.1:8642/', out = '../proof', cmds = [], tour = false, video = false, wait = 60, tag = 'run';
+let typeMs = 0, pause = 0, url = 'http://127.0.0.1:8642/', out = '../proof', cmds = [], tour = false, video = false, wait = 60, tag = 'run';
 for (let i = 0; i < a.length; i++) {
   if (a[i] === '--url') url = a[++i]; else if (a[i] === '--out') out = a[++i]; else if (a[i] === '--cmd') cmds.push(a[++i]);
   else if (a[i] === '--tour') tour = true; else if (a[i] === '--video') video = true; else if (a[i] === '--wait') wait = +a[++i];
-  else if (a[i] === '--tag') tag = a[++i];
+  else if (a[i] === '--tag') tag = a[++i]; else if (a[i] === '--type') typeMs = +a[++i]; else if (a[i] === '--pause') pause = +a[++i];
 }
 fs.mkdirSync(out, { recursive: true });
 const t0 = Date.now(); const ts = () => ((Date.now() - t0) / 1000).toFixed(2);
@@ -47,10 +47,14 @@ const waitIdle = async (secs) => { // wait for a new prompt at the end of the bu
 const all = [...cmds, ...(tour ? ['tour'] : [])];
 let n = 2;
 for (const c of all) {
+  if (c === ':clear') { await page.evaluate(() => { window.__xnu.clear(); window.__xnu.send('\n'); }); await new Promise((r) => setTimeout(r, 500)); continue; }
   console.log(`[${ts()}] $ ${c}`);
-  await page.evaluate((c) => window.__xnu.send(c + '\n'), c);
+  if (typeMs) { for (const ch of c) { await page.evaluate((ch) => window.__xnu.send(ch), ch); await new Promise((r) => setTimeout(r, typeMs)); }
+    await page.evaluate(() => window.__xnu.send('\n')); }
+  else await page.evaluate((c) => window.__xnu.send(c + '\n'), c);
   const ok = await waitIdle(wait);
   console.log(`[${ts()}] ${ok ? 'prompt back' : 'TIMEOUT'}`);
+  if (pause) await new Promise((r) => setTimeout(r, pause * 1000));
   await page.screenshot({ path: path.join(out, `${tag}-${String(n++).padStart(2, '0')}-${c.split(' ')[0].replace(/[^a-z0-9_-]/gi, '')}.png`) });
 }
 await new Promise((r) => setTimeout(r, 1000));

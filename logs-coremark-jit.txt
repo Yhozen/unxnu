@@ -1,0 +1,113 @@
+[   0.06] [wasm_init]
+[   0.06] [cpu_data_init]
+[   0.06] [PE_init_platform]
+[   0.06] [thread_bootstrap]
+[   0.06] [cpu_bootstrap]
+[   0.06] [rtclock_early_init]
+[   0.06] [kernel_startup_bootstrap]
+[   0.06] [timer_call_init]
+[   0.06] [cpu_init]
+[   0.07] [processor_bootstrap]
+[   0.07] [wasm_memory_init]
+[   0.07] [wasm_lock_timeouts]
+[   0.07] [kernel_startup_initialize_upto]
+[   0.07] [PE_create_console]
+[   0.07] [PE_init_printf]
+[   0.07] wasm: 256 MiB of memory, kernel image 3004 KiB
+[   0.07] [PE_init_platform]
+[   0.07] [cpu_timebase_init]
+[   0.07] [PE_init_cpu]
+[   0.07] Darwin Kernel Version 25.4.0: Wed Dec 02 15:26:39 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_WASM
+[   0.10] pmap_startup() init/release time: <ptr> microsec
+[   0.10] vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
+[   0.12] VM bootstrap: 73 maps, 128 entries and 16 nodes available
+[   0.12] Maximum number of VM swap files: 100
+[   0.12] vm: "vm_compressor_mode" is 4
+[   0.13] VM bootstrap done: 71 maps, 109 entries and 12 nodes left
+[   0.17] standard timeslicing quantum is <ptr> us
+[   0.17] standard background quantum is 2500 us
+[   0.17] Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
+[   0.17] Long logs support configured: size: <ptr>
+[   0.17] Firehose configured: 16 chunks, 8 io pages
+[   0.17] OSLog stream configured: stream: <ptr> bytes, cache: 2112 bytes
+[   0.17] [trap_telemetry] trap_telemetry_init
+[   0.18] mig_table_max_displ = 90 mach_kobj_count = 384
+[   0.21] Can't read booter memory map.
+[   0.21] vm: creating swapout thread
+[   0.21] vm: creating swapfile creation thread
+[   0.21] vm: creating swapfile GC thread
+[   0.21] lockdown_mode: error getting state from nvram
+[   0.21] lockdown_mode: lockdown mode in nvram is off
+[   0.21] trust cache: no image4/AMFI interface, trust caches disabled
+[   0.21] unable to find chosen/memory-map in the device tree: -1
+[   0.22] Copyright (c) 1982, 1986, 1989, 1991, 1993
+[   0.22] 	The Regents of the University of California. All rights reserved.
+[   0.22] 
+[   0.22] MAC Framework successfully initialized
+[   0.22] using 1310 buffer headers and 1310 cluster IO buffer headers
+[   0.22] IOResources: not registry member at registerService()
+[   0.22] ktriage_register_subsystem_strings: set subsystem 8 strings
+[   0.23] mbinit: done [64 MB total pool size, (42/21) split]
+[   0.23] New aio workqueue implementation selected
+[   0.23] dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+[   0.23] dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+[   0.24] waitForSystemMapper
+[   0.24] Backtrace 0x0 0x0 0x0 0x0 0x0 0x0 0x0
+[   0.25]          can't perform kext scan: no kext summaryIOResources: not registry member at registerService()
+[   0.25] ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+[   0.25] ifnet_attach: Waiting for all kernel threads created for interface gif0 to get scheduled at least once.
+[   0.26] ifnet_attach: All kernel threads created for interface gif0 have been scheduled at least once. Proceeding.
+[   0.26] skip attaching fsw to lo0 using legacy TX model
+[   0.27] ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at least once.
+[   0.27] ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
+[   0.27] kwramfs: 190 files from the initrd (<ptr> KiB)
+[   0.28] IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+[   0.28] IOServicePH::systemPowerChange to 0x30
+[   0.28] IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+[   0.29] vm: initializing swap
+[   0.29] vm: starting swapout thread
+[   0.29] vm: starting swapfile creation thread
+[   0.29] vm: starting swapfile GC thread
+[   0.29] VM Swap Subsystem is ON
+[   0.29] load_init_program: attempting to load /sbin/launchd
+[   0.37] [first prompt]
+[   0.38] #                                                                                localhost# ccoremark-arm64 0x0 0x0 0x66 25000
+[  12.27] 2K performance run parameters for coremark.
+[  12.27] CoreMark Size    : 666
+[  12.27] Total ticks      : 11886
+[  12.28] Total time (secs): 11.886000
+[  12.28] Iterations/Sec   : 2103.314824
+[  12.28] Iterations       : 25000
+[  12.28] Compiler version : Debian Clang 23.1.8 (++20261201073837+07d1eed783f3-1~exp1~20261201193948.103)
+[  12.28] Compiler flags   : -O2
+[  12.28] Memory location  : Please put data memory location here
+[  12.28] 			(e.g. code in flash, data on heap etc)
+[  12.28] seedcrc          : 0xe9f5
+[  12.28] [0]crclist       : 0xe714
+[  12.28] [0]crcmatrix     : 0x1fd7
+[  12.28] [0]crcstate      : 0x8e3a
+[  12.28] [0]crcfinal      : 0xcc42
+[  12.28] Correct operation validated. See README.md for run and reporting rules.
+[  12.28] CoreMark 1.0 : 2103.314824 / Debian Clang 23.1.8 (++20261201073837+07d1eed783f3-1~exp1~20261201193948.103) -O2 / Heap
+[  12.29] [done in 11.92s: coremark-arm64 0x0 0x0 0x66 25000]
+[  12.30] #                                                                                localhost# ccoremark-x86_64 0x0 0x0 0x66 2600
+[  24.42] 2K performance run parameters for coremark.
+[  24.42] CoreMark Size    : 666
+[  24.42] Total ticks      : 12101
+[  24.42] Total time (secs): 12.101000
+[  24.43] Iterations/Sec   : 214.858276
+[  24.43] Iterations       : 2600
+[  24.43] Compiler version : Debian Clang 23.1.8 (++20261201073837+07d1eed783f3-1~exp1~20261201193948.103)
+[  24.43] Compiler flags   : -O2
+[  24.43] Memory location  : Please put data memory location here
+[  24.43] 			(e.g. code in flash, data on heap etc)
+[  24.43] seedcrc          : 0xe9f5
+[  24.43] [0]crclist       : 0xe714
+[  24.43] [0]crcmatrix     : 0x1fd7
+[  24.44] [0]crcstate      : 0x8e3a
+[  24.44] [0]crcfinal      : 0x25b5
+[  24.44] Correct operation validated. See README.md for run and reporting rules.
+[  24.44] CoreMark 1.0 : 214.858276 / Debian Clang 23.1.8 (++20261201073837+07d1eed783f3-1~exp1~20261201193948.103) -O2 / Heap
+[  24.44] [done in 12.15s: coremark-x86_64 0x0 0x0 0x66 2600]
+[  24.44] #                                                                                localhost# 
+[  24.44] [jit on: 104 compiles, 480 KiB, 55 ms compiling, 14 frees, 0 failures]

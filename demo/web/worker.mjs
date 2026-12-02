@@ -35,7 +35,9 @@ async function boot(files) {
     write: (_, data) => { watch(dec.decode(data, { stream: true })); postMessage({ type: 'output', data }, [data.buffer]); },
     exit: (code) => postMessage({ type: 'exit', code }),
     log: (text) => postMessage({ type: 'log', text }),
+    jit: files.jit !== false,
   });
+  setInterval(() => postMessage({ type: 'jit', on: files.jit !== false, stats: machine.jitStats }), 1000);
   for (const data of pendingInput.splice(0)) machine.input(data);
   mark('start');
   await machine.boot();
