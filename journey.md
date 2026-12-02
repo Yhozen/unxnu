@@ -178,3 +178,5 @@ bsd/dev/wasm/kern_machdep.c):
 - Wormhole: Linux 'cat /proc/version|gzip|base64' is carried by the page into Darwin, decoded by busybox-x86_64 (x86-64 Mach-O) and prints the Linux version string. Back the other way, Darwin '{uname -srm; arch -x86_64 uhello}|gzip|base64' is decoded by Linux busybox and prints "Darwin 25.4.0 wasm / pid 13: running the x86_64 slice". Markers come from arithmetic ($((6*7))) so the echoed command line doesn't match.
 - Proof: demo/proof/duo-01..06.png, duo.mp4 (84 frames), duo-{linux,darwin}-terminal.txt. Recorder: demo/tools/record-duo.mjs [--video].
 - Note: busybox uname -a on Darwin says "GNU/Linux" as its OS field (a busybox compile-time string), and Darwin long lines garble (no TIOCSWINSZ, zsh assumes 80 cols).
+
+## 2026-12-02 12:50 (Santiago) — README.md written; fresh proof/headless-boot.log (prompt 0.33 s, sigtest 5/5, date 15:49 UTC)
