@@ -469,7 +469,7 @@ bsd/dev/wasm/kern_machdep.c):
   - the sample Notes and Mandelbrot apps.
 - Back to polish, apps, bugs and the hero video.
 
-## 2026-12-02 17:22 -03 — hero video, boot-log polish, a claim_identity stall fixed (probably)
+## 2026-12-02 17:21 -03 — hero video, boot-log polish, a claim_identity stall fixed (probably)
 - **Boot log polish:**
   - It now fits under its header; the status line used to overlap the first log line.
   - From the first `localhost# ` prompt on, it shows the exact command the page sends instead of zsh's line-editor redraw (PROMPT_SP `#` padding, the doubled `TTZ` echo).
