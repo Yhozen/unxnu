@@ -30,3 +30,8 @@ linux-side/package/
 linux-side/*.tgz
 ports-src/
 x86guest/ports/out/
+pisco-src/
+pisetta/work/
+pisetta/out-*
+pisetta/*.elf
+pisetta/*.lifted.c

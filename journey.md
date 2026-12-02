@@ -289,3 +289,9 @@ bsd/dev/wasm/kern_machdep.c):
 
 ## 2026-12-02 14:03 -03 — resumed after the ~14:00 interruption; reel regression found
 - make-proof at 13:55: tour and duo OK, but the reel hung in Chromium after `arch -x86_64 zsh` (56 s for one command, then timeouts). Headless once showed "zsh: bus error  arch -x86_64 zsh" right after uhello; 5 reruns were clean, so it's intermittent. demo/proof restored to the last committed (good) set. Investigating.
+
+## 2026-12-02 14:10 -03 — the showcase: **pisetta** = pisco's lifter as an ahead-of-time Rosetta for XNU
+- Idea: tie Gabriel's stack together. pisco's lifter (local clone of /workspace/ps5web/pisco @2a1ed82 in pisco-src/, read-only, lifter built with cargo) turns a static x86-64 Linux ELF into C. xnu-cc compiles that C into an **arm64 Mach-O**, which kwemu's arm64 front end (+ JIT) runs under real XNU, in wasm, in the tab.
+- pisetta/rt/wasm_simd128.h: the 70 wasm SIMD intrinsics pisco's cpu.h/avx.h use, in portable C (lane loops + __builtin_shufflevector), so lifted code compiles for a native target.
+- pisetta/rt/xnu.c (GPL-2.0-or-later, adapted from pisco rt/linux-x64 start.c + jump.c): maps the ELF's segments at their own addresses (Mach-O linked with -pagezero_size 0x10000, so the low 4 GiB are free), builds the Linux initial stack + auxv, re-enters lifted code at return addresses (pisco's linux_run), longjmp, CPUID, and **Linux x86-64 syscalls → Darwin** through musl-darwin (read/write/open/openat/stat family with struct conversion, mmap flag translation, ioctl TIOCGWINSZ, arch_prctl→fs_base, uname, clock_gettime, errno mapping, …).
+- First run on XNU: `hi-lifted a b` → "hello from a lifted x86-64 ELF, argc=3". 50 functions / 3474 instructions lifted, 0 unlifted. XNU logs a non-fatal EXC_GUARD (VIRT_MEMORY) for the MAP_FIXED mapping; to fix.
