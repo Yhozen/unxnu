@@ -14,6 +14,7 @@ for b in $W/xu/build/guest-ports-x86_64/busybox/busybox $W/xu/build/userland-x86
 $W/x86guest/coremark/build.sh >/dev/null
 [ "${SKIP_PORTS:-}" ] || $W/x86guest/ports/build.sh >/dev/null
 [ "${SKIP_PISETTA:-}" ] || [ ! -x $W/pisco-src/target/release/lifter ] || $W/pisetta/programs.sh >/dev/null
-python3 scripts/rootfs.py --extra $W/x86guest/root ${EXTRA:+--extra $EXTRA} --output $W/demo/kernel/rootfs-x86.cpio >/dev/null
+[ "${SKIP_MACAPP:-}" ] || $W/macapp/build.sh >/dev/null   # the desktop, Calculator.app, Life.app (macapp/root)
+python3 scripts/rootfs.py --extra $W/x86guest/root --extra $W/macapp/root ${EXTRA:+--extra $EXTRA} --output $W/demo/kernel/rootfs-x86.cpio >/dev/null
 cp build/kernel/xnu.wasm $W/demo/kernel/xnu-x86.wasm
 ls -la $W/demo/kernel/xnu-x86.wasm $W/demo/kernel/rootfs-x86.cpio

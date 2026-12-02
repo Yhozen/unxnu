@@ -926,7 +926,7 @@ int main(int argc, char **argv)
 	lv_timer_create(clock_tick, 1000, NULL); clock_tick(NULL);
 
 	/* windows */
-	win_t *about = window("About This Mac", 300, 120, 460, 260, 0); about_build(about);
+	win_t *about = window("About This Mac", 36, 292, 460, 260, 0); about_build(about);
 	win_t *am = window("Activity Monitor", 470, 80, 520, 380, 0); am_build(am);
 	win_t *fi = window("Finder", 120, 110, 560, 330, 0); fi_build(fi);
 	win_t *term = window("Terminal", 230, 160, TCOLS * 8 + 20, TROWS * 17 + 30 + 18, 1); term_build(term);

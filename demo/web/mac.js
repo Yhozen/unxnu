@@ -73,7 +73,7 @@ fb.addEventListener('keydown', (e) => {
 const tz = (() => { const o = -new Date().getTimezoneOffset() / 60; return `<${o < 0 ? '-' : '+'}${String(Math.abs(o)).padStart(2, '0')}>${-o}`; })();
 const desktopCmd = (open) => `TZ='${tz}' desktop --open ${open}\n`;
 let desktopRunning = false;
-function launchDesktop(open = params.get('open') || 'about') {
+function launchDesktop(open = params.get('open') || 'about,life') {
   if (desktopRunning) { fb.focus(); return; }
   desktopRunning = true; status.textContent = 'starting the desktop…'; send(desktopCmd(open));
 }

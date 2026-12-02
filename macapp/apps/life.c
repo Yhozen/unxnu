@@ -111,7 +111,7 @@ int main(void)
 	lv_obj_add_event_cb(canvas, on_paint, LV_EVENT_PRESSING, NULL);
 	lv_obj_add_event_cb(canvas, on_paint, LV_EVENT_PRESSED, NULL);
 	rnd = (unsigned)time(NULL);
-	glider_gun();
+	randomize();
 	draw();
 	lv_timer_create(tick, 40, NULL);
 	ak_main();
