@@ -5,7 +5,21 @@ module and runs on **kwemu**, the user-mode CPU emulator from unkernel. It uses 
 `Yhozen/unkernel` branch `x64-memory-operands`, which provides the arm64 front end, the **x86-64 front
 end** and the **JIT tier**. It boots `launchd` → zsh in about 0.3 s headless and about 0.7 s in Chromium.
 
-**The showcase: three ways to get x86-64 code onto Apple's kernel, in one wasm module.** The same CoreMark source
+**The headline: a running process teleports between Apple's kernel and Linux, in one browser tab.** On the duo
+page (`duo.html`, button **teleport a running Lua ⇄**), the flow is:
+
+1. A Lua interpreter that was compiled as an **x86-64 Linux ELF** and lifted to C by **pisco** runs on **XNU** and
+   builds state: variables, a 1000-entry table and a closure.
+2. Typing `!teleport` snapshots the live process at its read from stdin: registers, writable pages, stack and heap,
+   about 20 KB gzipped.
+3. The page carries the snapshot to the **unkernel Linux** pane, where the same lifted C, built as an aarch64 Linux
+   ELF, resumes it mid-read. Every variable is still there.
+4. It then teleports back to XNU and prints `home again: 42 1000 1000000 XNU -> Linux -> XNU`. The round trip takes
+   about 9 s in Chromium (`demo/proof/teleport.mp4`).
+
+No x86 emulator is involved on either side, and neither kernel knows the other exists.
+
+**Underneath that: three ways to get x86-64 code onto Apple's kernel, in one wasm module.** The same CoreMark source
 runs in one XNU boot as (a) an arm64 Mach-O, (b) an x86-64 Mach-O on kwemu's x86 front end, and (c) a **Linux x86-64
 ELF lifted ahead of time by pisco** (Gabriel's static recompiler, built for PS5, Windows and Linux binaries) into an
 arm64 Mach-O. That third path is called *pisetta* here. All three print `Correct operation validated` and seedcrc 0xe9f5:
@@ -70,7 +84,7 @@ What is new here, on top of LakoMoor/xnu-unkernel:
      and x86-64). MicroPython's `_thread` then works on both ISAs.
    - Fixes found on the way: `__sincos_stret`/`__exp10`, a Darwin `pthread_mutex_unlock` (no Linux robust list), and
      thread ids that no longer collide with musl's bit-30 owner flag.
-10. **pisetta: Linux x86-64 ELFs → pisco → arm64 Mach-O on XNU.**
+10. **pisetta: Linux x86-64 ELFs → pisco → arm64 Mach-O on XNU (and aarch64 ELF on unkernel Linux).**
    - `pisetta/programs.sh` builds five programs from source as static x86-64 Linux ELFs (`zig cc -target
      x86_64-linux-musl -mcpu=x86_64`): hi, CoreMark, Lua, SQLite and QuickJS. `pisetta/build.sh` lifts each one with
      pisco's lifter (a local clone in `pisco-src/`, commit 2a1ed82, unmodified) to C. That is one C function per
@@ -82,9 +96,27 @@ What is new here, on top of LakoMoor/xnu-unkernel:
      "Linux 6.0.0-pisetta x86_64 / #1 lifted by pisco, on Darwin 25.4.0".
    - `rt/wasm_simd128.h` is a portable shim, because pisco's SSE helpers are written with wasm SIMD intrinsics.
    - The lifted programs print exactly what the native builds print (demo.sql, demo.lua, demo.js, CoreMark CRCs).
+   - The runtime is plain POSIX, so the same lifted C also builds as a static aarch64 Linux ELF
+     (`PISETTA_TARGET=linux-arm64`) that runs on unkernel's Linux. The duo page's **pisetta ×2** buttons run hi, SQLite, Lua,
+     QuickJS and CoreMark on both kernels at once. `hi-lifted` prints a crc32 of its own x86-64 code, and it is the
+     same on the box natively, on Linux and on XNU (7767d190). Getting that match took a loader fix: map whole file
+     pages as Linux does, not just the segment bytes.
    - What it took: build for baseline x86-64, because pisco's lifter does not do SSE4.1 `blendv`/`round` yet.
      QuickJS needs its switch-dispatch interpreter loop, because computed `goto *&&label` tables cannot be followed
      statically. The CPUID runtime also stops reporting SSE4.x.
+
+11. **Teleport: snapshot a running lifted process on one kernel, resume it on the other.**
+   - pisco makes the instruction after every `syscall` a resume point of its lifted function, beside the return
+     addresses. So a lifted Linux program's whole state is its `Cpu` registers plus guest memory, at any syscall.
+   - `rt/xnu.c` keeps that memory at the same addresses on every kernel: the image at its link address, then an
+     arena right after it for the stack and every anonymous mmap.
+   - With `PISETTA_SNAP=path`, a line `!teleport` read from stdin writes a snapshot with that read *pending*: registers,
+     the writable image pages, the stack from RSP down to the red zone, and the mmaps, non-zero pages only. Lua with
+     some state is about 650 KB raw and 20 KB gzipped.
+   - `PISETTA_RESTORE=path` maps it all back, does the pending read on the new kernel, and enters the lifted code at
+     the resume point. It can be snapshotted again, so hops chain.
+   - The duo page moves snapshots XNU → page through the terminal (gzip + md5 + base64, muted on screen), page ⇄
+     Linux through a live `MemoryFs` mount (`/opt/hole`), and page → XNU by pasting into `cat`.
 
 Everything in the guest is built from source: XNU (APSL), musl, busybox, zsh, bash, SQLite, Lua, CoreMark and the
 demo programs, plus QuickJS, MicroPython and the pisetta programs. No macOS installer, IPSW, dyld shared cache, kernelcache or Apple binary was downloaded or used.
@@ -97,7 +129,7 @@ node serve.mjs 8642 &                  # 127.0.0.1:8642, sends COOP/COEP (crossO
 #   http://127.0.0.1:8642/             XNU page: terminal, boot timeline, JIT stats, buttons
 #   http://127.0.0.1:8642/?tour        runs the guided tour   (?jit=0 interpreter only, ?cmd=... autorun)
 #   http://127.0.0.1:8642/?cmd=lifted  the pisetta showcase (also the purple button)
-#   http://127.0.0.1:8642/duo.html     Linux | Darwin side by side: wormhole ⇄, sqlite db ⇄, sqlite/lua/js/py ×3
+#   http://127.0.0.1:8642/duo.html     Linux | Darwin side by side: TELEPORT ⇄, pisetta ×2, wormhole ⇄, sqlite db ⇄, ×3s
 
 # headless (Node 22+, JSPI):
 node --experimental-wasm-jspi headless.mjs -k kernel/xnu-x86.wasm -i kernel/rootfs-x86.cpio \
@@ -160,6 +192,8 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | sqlite3 / lua / qjs / coremark / hi -lifted (arm64, image embedded) | 5.78 / 1.59 / 4.13 / 0.23 / 0.16 MB |
 | pisco lift + compile, sqlite3 / qjs / all five | 81 s / 70 s / 2 min 46 s |
 | **CoreMark, one boot, ≥10 s each: arm64 / pisco-lifted / x86-64** | **2397.0 / 1346.0 / 283.7 it/s**, all validated (proof/coremark-3way.log) |
+| teleport round trip XNU → Linux → XNU (Chromium 156) | 8.3–9.5 s; snapshots 627–706 KB raw, 19.5 / 20.6 KB gzip |
+| pisetta on unkernel Linux (Node): sqlite / lua / qjs demos, CoreMark 2000 | 0.97 / 0.78 / 0.98 s, 1284.5 it/s (seedcrc 0xe9f5) |
 | demo.lua: arm64 / lifted / x86-64 Mach-O (headless) | 0.27 / 0.91–1.12 / 1.67 s |
 | demo.sql: arm64 / lifted (headless) | 0.38 / 1.11 s |
 | demo.js: arm64 / lifted / x86-64 Mach-O (headless) | 0.27 / 0.76–0.79 / 1.08 s |
@@ -185,6 +219,8 @@ The last kernel line before userland is `load_init_program: attempting to load /
 launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch hops and CoreMark all run past that prompt.
 
 ## Proof (demo/proof/)
+- **`teleport.mp4`, `teleport-01..06.png`, `teleport-{linux,darwin}-terminal.txt`: a running lifted Lua teleported
+  XNU → Linux → XNU in Chromium 156, ending in `home again: 42 1000 1000000 XNU -> Linux -> XNU`.**
 - **`lifted.mp4` (9.8 s), `lifted-01/02.png`, `lifted-terminal.txt`: the pisetta showcase (`lifted`) in Chromium 156,
   from page load to the three-way CoreMark bars, recorded in one take.**
 - `coremark-3way.log`: validated ≥10 s CoreMark runs, arm64, pisco-lifted and x86-64, in one headless boot.
@@ -219,6 +255,15 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
   - Each lifted binary carries its x86-64 image (code included), so it is 2–4× the size of a native build.
 - Occasionally the kernel log shows `vm_page_claim_identity: page … busy`. The wasm pmap maps user pages 1:1 and found
   the page in flight; it waits and retries, and has never reached its panic threshold in these runs. Seen once, on a sqlite3-lifted start.
+- Teleport:
+  - Snapshots are taken only at a read from stdin. The process must be single-threaded, and only fds 0–2 carry
+    over (they are the new terminal's).
+  - Programs with file mmaps refuse to snapshot.
+  - argv/env and the pid seen by the program stay those of the first process.
+  - x87 registers travel as doubles.
+  - The two lifted builds must come from the same ELF; the snapshot names it and restore checks the name.
+  - A transfer through `gzip | base64` out of XNU once arrived corrupted. It was not reproduced in 6 later tries;
+    the page checks an md5 before resuming.
 - TLV covers the static executable only (no dlopen'd images), and `__tlv_atexit` destructors don't run.
 - pthreads:
   - There are no scheduling policies (`pthread_attr_setschedpolicy` is accepted and ignored).
