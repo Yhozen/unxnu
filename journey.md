@@ -364,3 +364,12 @@ bsd/dev/wasm/kern_machdep.c):
     "pisetta: lua.elf teleported: snapshot taken on Darwin 25.4.0, pid 5, resumed on Linux 7.3.4+, pid 66 at pc 0x10478a7 (608 KiB of guest state)"
     `print(x, #t, t[1000], where[1])` → `42 1000 1000000 XNU`; then `XNU -> Linux`.
 - Caveat seen: one transfer through `gzip -9c file | base64` in the XNU guest arrived corrupted (gzip CRC error). The same data through files (gzip > f; base64 f) was intact. Investigating a pipe issue next.
+
+## 2026-12-02 14:42 -03 — teleport ⇄ on the duo page: XNU → Linux → XNU, in one tab, in Chromium
+- duo.js: a writable MemoryFs at /opt/hole gives a live file channel between the page and Linux, in both directions; files the page writes after the mount show up in the guest, and the other way round (checked in Node first).
+- The "teleport a running Lua ⇄" button (window.__duo.teleport, record-duo ':teleport'):
+  1. lua-lifted on XNU builds who={"XNU"}, x, a 1000-entry table and a closure where().
+  2. "!teleport" snapshots it; gzip + md5 + base64 go out through the terminal.
+  3. The page writes t.gz into /opt/hole; Linux checks the md5 and resumes it ("resumed on Linux 7.3.4+"), then appends "Linux".
+  4. "!teleport" on Linux; back.gz goes out through /opt/hole; the page pastes it into XNU (stty -echo; cat; bursts of 8 lines); XNU resumes it.
+- Measured in Chromium 156 (test run): full round trip in 8.3 s. Snapshots were 19,512 B gzip (XNU → Linux) and 20,576 B (Linux → XNU). The final line on XNU: `home again: 42 1000 1000000 XNU -> Linux -> XNU`.

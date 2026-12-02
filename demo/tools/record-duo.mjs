@@ -29,13 +29,14 @@ await page.goto(url, { waitUntil: 'load' });
 console.log(`[${ts()}] page loaded; crossOriginIsolated=${await page.evaluate(() => crossOriginIsolated)}`);
 await page.waitForFunction(() => window.__duo && window.__duo.ready, { timeout: 90000 }).catch(async (e) => console.log('not ready', JSON.stringify(await page.evaluate(() => window.__duo?.state))));
 console.log(`[${ts()}] READY`, await page.evaluate(() => document.querySelector('#ls').textContent + ' | ' + document.querySelector('#ds').textContent));
-if (cmds.some((c) => /sqlite|lua|qjs|micropython|dbhole|lifted/.test(c))) { await page.waitForFunction(() => window.__duo.state.ports, { timeout: 60000 }).catch(() => console.log('ports not mounted'));
+if (cmds.some((c) => /sqlite|lua|qjs|micropython|dbhole|lifted|teleport/.test(c))) { await page.waitForFunction(() => window.__duo.state.ports, { timeout: 60000 }).catch(() => console.log('ports not mounted'));
   console.log(`[${ts()}] ports:`, await page.evaluate(() => document.querySelector('#ls').textContent)); }
 await sleep(800);
 await page.screenshot({ path: path.join(out, 'duo-01-booted.png') });
 let n = 2;
 for (const c of cmds) { const [l, d] = c.includes('|||') ? c.split('|||') : [c, c];
   if (c === ':wormhole') { console.log(`[${ts()}] wormhole`); const r = await page.evaluate(() => window.__duo.wormhole()); console.log(`[${ts()}] wormhole carried`, JSON.stringify(r)); await sleep(3000); }
+  else if (c === ':teleport') { console.log(`[${ts()}] teleport`); const r = await page.evaluate(() => window.__duo.teleport().catch((e) => ({ error: e.message }))); console.log(`[${ts()}] teleport:`, JSON.stringify(r)); await sleep(1500); }
   else if (c === ':dbhole') { console.log(`[${ts()}] dbhole`); const r = await page.evaluate(() => window.__duo.dbhole()); console.log(`[${ts()}] dbhole carried`, JSON.stringify(r)); await sleep(3000); }
   else { console.log(`[${ts()}] both: ${l}  /  ${d}`); await page.evaluate((l, d) => window.__duo.both(l, d), l, d); await sleep(/sqlite|lua|qjs|micropython|lifted/.test(c) ? 7000 : 3500); }
   await page.screenshot({ path: path.join(out, `duo-${String(n++).padStart(2, '0')}.png`) }); }

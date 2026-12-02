@@ -38,6 +38,7 @@ let vm;
 
 // The same SQLite 3.50.4 / Lua 5.4.7 / QuickJS 2026-06-04 / MicroPython 1.29.0 sources, built three ways (x86guest/ports/build.sh): a static aarch64 Linux ELF,
 // mounted into the Linux VM from page memory, and arm64 + x86_64 Mach-O slices already in the XNU rootfs.
+let hole;
 async function mountPorts() {
   const get = async (n) => new Uint8Array(await (await fetch('/ports/' + n)).arrayBuffer());
   const fs = { bin: {}, share: {} };
@@ -52,6 +53,8 @@ async function mountPorts() {
   (await Promise.allSettled(lifted.map((n) => get('../lifted/' + n)))).forEach((r, i) => {
     if (r.status === 'fulfilled' && r.value.length > 1000) m.writeFile(`bin/${lifted[i]}-lifted`, r.value, { mode: 0o755 }); });
   await vm.mount('/opt/ports', m, { readOnly: true });
+  hole = new MemoryFs();   // a live file channel between the page and Linux, both ways (teleport snapshots)
+  await vm.mount('/opt/hole', hole, { readOnly: false });
   state.ports = true;
   vm.write('export PATH=/opt/ports/bin:$PATH; clear\n');
   $('#ls').textContent += ' · /opt/ports mounted';
@@ -105,5 +108,53 @@ async function dbhole() {
   return { toDarwin: a.length, toLinux: b.length };
 }
 window.__duo.dbhole = dbhole;
+
+// TELEPORT: a running process moves between kernels. lua-lifted is one x86-64 Linux ELF, lifted once by pisco; the
+// XNU side runs its arm64 Mach-O build, the Linux side its aarch64 ELF build of the same C. "!teleport" on its stdin
+// snapshots the guest (registers, writable image pages, stack, heap) at that read; the snapshot crosses the page and
+// the other side's lifted Lua goes on from it, with every variable, table and closure it had.
+const untilIn = async (side, re, from, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (re.test(strip(acc[side].slice(from)))) return; await sleep(100); } throw new Error(`timeout on ${side}: ${re}`); };
+const lua = async (side, lines) => { const send = side === 'linux' ? (x) => vm.write(x) : dsend;
+  for (const l of lines) { const from = acc[side].length; send(l + '\n'); await untilIn(side, /\n> $/, from, 20000).catch(() => {}); await sleep(250); } };
+const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = (t) => Uint8Array.from(atob(t.replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+async function pasteDarwin(text, file) {   // fast typing into XNU: echo off, cat > file, lines in small bursts, ^D
+  dsend(`stty -echo; cat > ${file}; stty echo\n`); await sleep(400);
+  const lines = text.match(/.{1,76}/g);
+  for (let i = 0; i < lines.length; i += 8) { dsend(lines.slice(i, i + 8).join('\n') + '\n'); await sleep(40); }
+  await sleep(300); dsend('\x04'); await sleep(400);
+}
+async function teleport() {
+  const r = { hops: [] };
+  // 1. a Lua on Darwin builds some state
+  let from = acc.darwin.length;
+  dsend('clear; PISETTA_SNAP=/tmp/t.snap lua-lifted\n'); await untilIn('darwin', /\n> $/, from);
+  await lua('darwin', ['who = {"XNU"}; x = 6*7; t = {} for i = 1, 1000 do t[i] = i*i end',
+    'function where() return table.concat(who, " -> ") end',
+    'print("built on " .. who[1] .. ":", x, #t, t[1000], where())']);
+  // 2. snapshot it there; carry it out through the terminal (gzip, md5, base64)
+  from = acc.darwin.length; dsend('!teleport\n'); await untilIn('darwin', /teleport snapshot of/, from); await sleep(500);
+  const out = await capture('darwin', 'gzip -9c /tmp/t.snap > /tmp/t.gz; md5sum < /tmp/t.gz; base64 /tmp/t.gz');
+  const [md5, ...rest] = out.split('\n'), gz = unb64(rest.join(''));
+  r.hops.push({ from: 'darwin', gz: gz.length, md5: md5.slice(0, 32) });
+  // 3. into Linux through /opt/hole; check it, and go on there
+  hole.writeFile('t.gz', gz);
+  from = acc.linux.length;
+  vm.write(`clear; [ "$(md5sum < /opt/hole/t.gz | cut -c1-32)" = "${md5.slice(0, 32)}" ] && echo "md5 ok: $((6*7))" && gunzip -c /opt/hole/t.gz > /tmp/t.snap && PISETTA_SNAP=/tmp/t.snap PISETTA_RESTORE=/tmp/t.snap lua-lifted\n`);
+  await untilIn('linux', /md5 ok: 42[\s\S]*teleported/, from);
+  await lua('linux', ['', 'who[#who + 1] = "Linux"; print("on Linux now:", x, #t, t[1000], where())']);
+  // 4. and back: snapshot on Linux, out through /opt/hole, typed into XNU, resumed there
+  from = acc.linux.length; vm.write('!teleport\n'); await untilIn('linux', /teleport snapshot of/, from); await sleep(300);
+  from = acc.linux.length; vm.write(`gzip -9c /tmp/t.snap > /opt/hole/back.gz; echo "back $((6*7))"\n`); await untilIn('linux', /back 42/, from); await sleep(200);
+  const back = hole.readFile('back.gz'); r.hops.push({ from: 'linux', gz: back.length });
+  await pasteDarwin(b64(back), '/tmp/t.b64');
+  from = acc.darwin.length;
+  dsend('base64 -d /tmp/t.b64 | gunzip > /tmp/t.snap && PISETTA_SNAP=/tmp/t.snap PISETTA_RESTORE=/tmp/t.snap lua-lifted\n');
+  await untilIn('darwin', /teleported/, from);
+  await lua('darwin', ['', 'who[#who + 1] = "XNU"; print("home again:", x, #t, t[1000], where())']);
+  return r;
+}
+window.__duo.teleport = teleport;
+$('#tp').onclick = () => teleport().catch((e) => console.log('teleport', e.message));
 $('#db').onclick = () => dbhole().catch((e) => console.log(e.message));
 $('#wh').onclick = () => wormhole().catch((e) => console.log(e.message));
