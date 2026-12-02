@@ -190,3 +190,15 @@ bsd/dev/wasm/kern_machdep.c):
   the x86-64 slice. Fork already inherits P_AFFINITY. Effect: after 'arch -x86_64 zsh', universal children run x86-64 until
   'arch -arm64', as on an Apple-silicon Mac. Kernel rebuilt OK (945/945).
 - x86guest/universal/build.sh lipos zsh, bash and busybox into root/bin when both builds exist.
+
+## 2026-12-02 12:58 (Santiago) — universal shells work; arm64 awk crash root-caused
+- Measured (headless, JIT on): 'arch -x86_64 zsh' starts in 0.09–0.28 s. Inside it: uname -m → x86_64, arch → x86_64 (the
+  universal busybox/arch pick their x86 slice through P_AFFINITY). 'arch -arm64 uname -m' → wasm (arm64's hw.machine).
+  After 'exit', uname -m → wasm again. 'arch -x86_64 bash -c ...' → bash 5.2.37 as x86_64.
+  Also checked inside x86 zsh: job control (sleep 1 &; jobs; wait), trap USR1 / kill $$, command substitution and arithmetic,
+  sigtest 5/5, race (CoreMark arm64 2087.7 it/s and x86 243.3 it/s, short runs).
+- Tour step 7 shows this. The page has an 'arch -x86_64 zsh' button. Commits: xnu-src 0385638, xu 5b8a630, main 57d74de.
+- arm64 awk "corpse" is now deterministic: NULL+4 store at pc 0x100000bf4 in awk_main (wasm_trace_user=1, fault addr 0x4).
+  Disassembly: clang loads ptr_to_globals (declared '*const') *before* the SET_PTR_TO_GLOBALS store, then writes
+  through the stale NULL. It is a busybox+clang bug in LakoMoor's build. busybox's own escape hatch is -DBB_GLOBAL_CONST=''. Added to
+  build-userland.py for both arches; rebuilding.

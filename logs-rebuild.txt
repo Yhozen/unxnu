@@ -1,2 +1,2 @@
--rw-r--r-- 1 box box  9542740 Dec  2 12:57 /workspace/xnu-unkernel/demo/kernel/rootfs-x86.cpio
--rwxr-xr-x 1 box box 11379082 Dec  2 12:57 /workspace/xnu-unkernel/demo/kernel/xnu-x86.wasm
+-rw-r--r-- 1 box box  9546852 Dec  2 13:02 /workspace/xnu-unkernel/demo/kernel/rootfs-x86.cpio
+-rwxr-xr-x 1 box box 11379572 Dec  2 13:02 /workspace/xnu-unkernel/demo/kernel/xnu-x86.wasm

@@ -14,6 +14,9 @@
   const send = (text) => { const data = enc.encode(text); worker.postMessage({ type: 'input', data }, [data.buffer]); };
   term.onData(send);
   let ready = false, queue = [];
+  // the terminal size goes to XNU's console tty in band (bsd/dev/wasm/km.c): winsize + SIGWINCH
+  const sendSize = () => { if (ready) send(`\x1b]kw;${term.rows};${term.cols}\x07`); };
+  term.onResize(sendSize);
   const buttons = [...document.querySelectorAll('#demos button')];
   buttons.forEach((b) => { b.disabled = true; b.onclick = () => { term.focus(); send(b.dataset.cmd + '\n'); }; });
   const fmt = (ms) => (ms / 1000).toFixed(2) + ' s';
@@ -25,7 +28,7 @@
       if (m.name === 'start') status.textContent = 'booting XNU…';
       if (m.name === 'prompt') {
         ready = true; $('#dot').classList.add('on'); status.textContent = `Darwin up in ${fmt(m.ms)} · type, or pick a demo`;
-        buttons.forEach((b) => (b.disabled = false));
+        buttons.forEach((b) => (b.disabled = false)); sendSize();
         document.title = 'READY · ' + document.title;
         for (const c of queue) send(c + '\n');
       }

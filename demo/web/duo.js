@@ -15,11 +15,12 @@ const dw = new Worker(new URL('./worker.mjs', location.href), { type: 'module' }
 const dsend = (s) => { const data = enc.encode(s); dw.postMessage({ type: 'input', data }, [data.buffer]); };
 dw.onmessage = ({ data: m }) => {
   if (m.type === 'output') { td.write(m.data); acc.darwin += dec.decode(m.data, { stream: true }); }
-  else if (m.type === 'mark' && m.name === 'prompt') { state.darwin = true; $('#ds').textContent = `zsh prompt at ${secs()}`; }
+  else if (m.type === 'mark' && m.name === 'prompt' && !state.darwin) { state.darwin = true; dsend(`\x1b]kw;${td.rows};${td.cols}\x07`); $('#ds').textContent = `zsh prompt at ${secs()}`; }
   else if (m.type === 'error') $('#ds').textContent = 'error: ' + m.text;
 };
 dw.postMessage({ type: 'boot', files: { kernel: 'xnu-x86.wasm', initrd: 'rootfs-x86.cpio', jit: true } });
 td.onData(dsend);
+td.onResize(({ rows, cols }) => state.darwin && dsend(`\x1b]kw;${rows};${cols}\x07`));
 
 // Linux: unkernel's SDK, base system (busybox), no distro download
 let vm;

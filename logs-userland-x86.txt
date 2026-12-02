@@ -8,9 +8,6 @@ guest-ports-x86_64: builtins
 /workspace/xnu-unkernel/xu/build/userland-x86_64/sysroot/lib/libc.a:timer_settime.o: no symbols
 /workspace/xnu-unkernel/xu/build/userland-x86_64/sysroot/lib/libc.a:emulate_wait4.o: no symbols
 /workspace/xnu-unkernel/xu/build/userland-x86_64/sysroot/lib/libc.a:vdso.o: no symbols
-ncurses-host: configure
-ncurses-host: make
-ncurses-host: install
 ncurses: configure
 ncurses: fallback
 ncurses: make
@@ -19,7 +16,6 @@ zsh: configure
 zsh: make
 bash: configure
 bash: make
-busybox-1.36.1: patch
 busybox: make
 busybox: applets
 /workspace/xnu-unkernel/xu/build/guest-ports-x86_64
