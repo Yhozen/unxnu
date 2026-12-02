@@ -1,0 +1,822 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Gabriel Perez
+ *
+ * desktop: a Mac-style desktop for XNU/wasm, an arm64 Mach-O drawn with LVGL (MIT) on /dev/fb0 (kwfb).
+ * Everything it shows is read from the XNU it runs on: the clock (gettimeofday), About (sysctl kern.* / hw.*),
+ * Activity Monitor (sysctl KERN_PROC_ALL, vm.page_free_count), Finder (the real file system), Terminal (zsh on a
+ * pty, forked by this process). No Apple framework or binary: musl (darwin port), LVGL, and this file.
+ *
+ *   desktop [--open about,activity,calc,finder,terminal,sketch]
+ */
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+#include "lvgl.h"
+#include "kwfb.h"
+
+int sysctl(int *name, unsigned namelen, void *old, size_t *oldlen, void *new_, size_t newlen);
+int sysctlbyname(const char *name, void *old, size_t *oldlen, void *new_, size_t newlen);
+int openpty(int *amaster, int *aslave, char *name, const void *termp, const void *winp);
+
+/* ---------------------------------------------------------------- display and input (kwfb) */
+static int fbfd;
+static unsigned W, H;
+static uint32_t *fbbuf;
+
+static uint32_t tick_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000); }
+
+static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+	(void)px;
+	struct kwfb_present p = { (uint64_t)(uintptr_t)(fbbuf + a->y1 * W + a->x1), W * 4, (uint32_t)a->x1, (uint32_t)a->y1,
+		(uint32_t)(a->x2 - a->x1 + 1), (uint32_t)(a->y2 - a->y1 + 1), 0 };
+	ioctl(fbfd, KWFB_PRESENT, &p);
+	lv_display_flush_ready(d);
+}
+
+static struct kwfb_event mq[1024];
+static unsigned mq_h, mq_t;
+static int32_t ptr_x = 512, ptr_y = 320;
+static int ptr_down;
+static void on_key(unsigned code);
+static void focus_at(int x, int y);
+
+static void pump_input(void)
+{
+	struct kwfb_poll p;
+	for (;;) {
+		if (ioctl(fbfd, KWFB_POLL, &p) < 0 || p.n == 0) return;
+		for (unsigned i = 0; i < p.n; i++) {
+			struct kwfb_event *e = &p.ev[i];
+			if (e->type == KWFB_EV_MOUSE && mq_h - mq_t < 1024) mq[mq_h++ % 1024] = *e;
+			else if (e->type == KWFB_EV_KEY_DOWN) on_key(e->code);
+		}
+		if (p.n < KWFB_POLL_MAX) return;
+	}
+}
+
+static void ptr_read(lv_indev_t *in, lv_indev_data_t *d)
+{
+	(void)in;
+	if (mq_t != mq_h) {
+		struct kwfb_event e = mq[mq_t++ % 1024];
+		int down = e.buttons & 1;
+		ptr_x = e.x < 0 ? 0 : e.x >= (int)W ? (int)W - 1 : e.x;
+		ptr_y = e.y < 0 ? 0 : e.y >= (int)H ? (int)H - 1 : e.y;
+		if (down && !ptr_down) focus_at(ptr_x, ptr_y);
+		ptr_down = down;
+	}
+	d->point.x = ptr_x; d->point.y = ptr_y;
+	d->state = ptr_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+	d->continue_reading = mq_t != mq_h;
+}
+
+/* ---------------------------------------------------------------- helpers */
+#define C(hex) lv_color_hex(hex)
+/* Inter (OFL) and JetBrains Mono (OFL), converted with lv_font_conv (macapp/fonts); LVGL's symbols fall back to Montserrat */
+LV_FONT_DECLARE(inter_12) LV_FONT_DECLARE(inter_14) LV_FONT_DECLARE(inter_16) LV_FONT_DECLARE(inter_20)
+LV_FONT_DECLARE(inter_28) LV_FONT_DECLARE(inter_48) LV_FONT_DECLARE(jbmono_13)
+static const lv_font_t *F12 = &inter_12, *F14 = &inter_14, *F16 = &inter_16, *F20 = &inter_20, *F28 = &inter_28, *F48 = &inter_48;
+
+static lv_obj_t *box(lv_obj_t *parent, int x, int y, int w, int h, uint32_t color, lv_opa_t opa, int radius)
+{
+	lv_obj_t *o = lv_obj_create(parent);
+	lv_obj_remove_style_all(o);
+	lv_obj_set_pos(o, x, y); lv_obj_set_size(o, w, h);
+	lv_obj_set_style_bg_color(o, C(color), 0); lv_obj_set_style_bg_opa(o, opa, 0);
+	lv_obj_set_style_radius(o, radius, 0);
+	lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+	return o;
+}
+
+static lv_obj_t *text(lv_obj_t *parent, const char *s, const lv_font_t *f, uint32_t color)
+{
+	lv_obj_t *l = lv_label_create(parent);
+	lv_label_set_text(l, s);
+	lv_obj_set_style_text_font(l, f, 0); lv_obj_set_style_text_color(l, C(color), 0);
+	return l;
+}
+
+static void str_sysctl(const char *name, char *buf, size_t n)
+{
+	size_t len = n - 1;
+	if (sysctlbyname(name, buf, &len, NULL, 0) < 0) len = 0;
+	buf[len < n ? len : n - 1] = 0;
+}
+
+static long long num_sysctl(const char *name)
+{
+	unsigned char b[8] = { 0 };
+	size_t len = sizeof(b);
+	if (sysctlbyname(name, b, &len, NULL, 0) < 0) return -1;
+	if (len == 4) { int32_t v; memcpy(&v, b, 4); return v; }
+	long long v; memcpy(&v, b, 8); return v;
+}
+
+/* ---------------------------------------------------------------- wallpaper: a dusk of soft waves, computed */
+static uint32_t lerp3(uint32_t a, uint32_t b, float t)
+{
+	if (t < 0) t = 0; if (t > 1) t = 1;
+	int r = ((a >> 16) & 255) + (int)((((int)(b >> 16) & 255) - ((int)(a >> 16) & 255)) * t);
+	int g = ((a >> 8) & 255) + (int)((((int)(b >> 8) & 255) - ((int)(a >> 8) & 255)) * t);
+	int bl = (a & 255) + (int)((((int)b & 255) - ((int)a & 255)) * t);
+	return (uint32_t)(0xff000000u | (r << 16) | (g << 8) | bl);
+}
+
+static lv_image_dsc_t wall_dsc;
+static void make_wallpaper(void)
+{
+	uint32_t *px = malloc(W * H * 4);
+	static const uint32_t layer[] = { 0x3b2c85, 0x6a3fb0, 0xa94bb5, 0xdc6097, 0xf3876f, 0xf9b46b };
+	enum { NL = 6 };
+	float *edge = malloc(sizeof(float) * W * NL);
+	for (unsigned x = 0; x < W; x++)
+		for (int k = 0; k < NL; k++) {
+			float fx = (float)x / W;
+			edge[x * NL + k] = H * (0.30f + 0.11f * k) + H * (0.055f + 0.01f * k) * sinf(fx * (2.3f + 0.7f * k) * 3.14159f + k * 1.7f)
+				+ H * 0.025f * sinf(fx * 11.0f + k * 0.9f);
+		}
+	for (unsigned y = 0; y < H; y++)
+		for (unsigned x = 0; x < W; x++) {
+			float fy = (float)y / H;
+			uint32_t c = lerp3(0x0d1440, 0x2a2370, fy * 1.8f);
+			for (int k = 0; k < NL; k++) {
+				float e = edge[x * NL + k], d = (float)y - e;
+				if (d > -18) {
+					float t = d < 18 ? (d + 18) / 36 : 1;                 /* a soft edge */
+					uint32_t lc = lerp3(layer[k], lerp3(layer[k], 0x000000, 0.35f), (y - e) / (H * 0.25f));
+					c = lerp3(c, lc, t * t * (3 - 2 * t));
+				}
+			}
+			float gx = ((float)x - W * 0.72f) / W, gy = ((float)y - H * 0.22f) / H;  /* a glow */
+			float glow = expf(-(gx * gx + gy * gy) * 9.0f) * 0.35f;
+			c = lerp3(c, 0xffd9c2, glow);
+			px[y * W + x] = c;
+		}
+	free(edge);
+	wall_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+	wall_dsc.header.cf = LV_COLOR_FORMAT_XRGB8888;
+	wall_dsc.header.w = W; wall_dsc.header.h = H; wall_dsc.header.stride = W * 4;
+	wall_dsc.data_size = W * H * 4; wall_dsc.data = (const uint8_t *)px;
+}
+
+/* ---------------------------------------------------------------- windows */
+typedef struct win {
+	const char *name;
+	lv_obj_t *obj, *title, *body, *dot;
+	int x, y, w, h, zoomed, dark;
+	void (*on_open)(struct win *);
+	void (*on_key)(struct win *, unsigned);
+} win_t;
+static lv_obj_t *layer, *menu_app, *clock_l, *menus_l[5];
+static win_t *focused;
+enum { WIN_MAX = 8 };
+static win_t *wins[WIN_MAX];
+static int nwins;
+
+static void set_focus(win_t *w)
+{
+	focused = w;
+	if (w) lv_obj_move_foreground(w->obj);
+	lv_label_set_text(menu_app, w ? w->name : "Desktop");
+	lv_obj_update_layout(menu_app);
+	for (int i = 0, x = 38 + lv_obj_get_width(menu_app) + 24; i < 5 && menus_l[i]; i++) {
+		lv_obj_set_x(menus_l[i], x);
+		lv_obj_update_layout(menus_l[i]);
+		x += lv_obj_get_width(menus_l[i]) + 22;
+	}
+	for (int i = 0; i < nwins; i++)
+		lv_obj_set_style_shadow_opa(wins[i]->obj, wins[i] == w ? LV_OPA_50 : LV_OPA_30, 0);
+}
+
+static void focus_at(int x, int y)
+{
+	for (int i = (int)lv_obj_get_child_count(layer) - 1; i >= 0; i--) {
+		lv_obj_t *o = lv_obj_get_child(layer, i);
+		if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) continue;
+		lv_area_t a; lv_obj_get_coords(o, &a);
+		if (x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2) {
+			for (int k = 0; k < nwins; k++) if (wins[k]->obj == o && focused != wins[k]) set_focus(wins[k]);
+			return;
+		}
+	}
+}
+
+static void anim_y(void *o, int32_t v) { lv_obj_set_y(o, v); }
+
+static void win_open(win_t *w)
+{
+	int was_hidden = lv_obj_has_flag(w->obj, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(w->obj, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
+	set_focus(w);
+	if (was_hidden) {
+		lv_anim_t a; lv_anim_init(&a);
+		lv_anim_set_var(&a, w->obj); lv_anim_set_exec_cb(&a, anim_y);
+		lv_anim_set_values(&a, w->y + 40, w->y); lv_anim_set_duration(&a, 220);
+		lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+		lv_anim_start(&a);
+		if (w->on_open) w->on_open(w);
+	}
+}
+
+static void close_cb(lv_event_t *e) { win_t *w = lv_event_get_user_data(e); lv_obj_add_flag(w->obj, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN); set_focus(NULL); }
+static void min_cb(lv_event_t *e) { win_t *w = lv_event_get_user_data(e); lv_obj_add_flag(w->obj, LV_OBJ_FLAG_HIDDEN); set_focus(NULL); }
+static void zoom_cb(lv_event_t *e)
+{
+	win_t *w = lv_event_get_user_data(e);
+	if (w->dark == 2) return;   /* fixed-size */
+	w->zoomed = !w->zoomed;
+	if (w->zoomed) { lv_obj_set_pos(w->obj, 8, 34); lv_obj_set_size(w->obj, W - 16, H - 34 - 84); }
+	else { lv_obj_set_pos(w->obj, w->x, w->y); lv_obj_set_size(w->obj, w->w, w->h); }
+	lv_obj_set_size(w->body, lv_obj_get_style_width(w->obj, 0), lv_obj_get_style_height(w->obj, 0) - 30);
+	lv_obj_set_width(w->title, lv_obj_get_style_width(w->obj, 0));
+}
+
+static void drag_cb(lv_event_t *e)
+{
+	win_t *w = lv_event_get_user_data(e);
+	lv_point_t v; lv_indev_get_vect(lv_indev_active(), &v);
+	if (w->zoomed) return;
+	int x = lv_obj_get_x(w->obj) + v.x, y = lv_obj_get_y(w->obj) + v.y;
+	if (y < 26) y = 26;
+	if (y > (int)H - 60) y = H - 60;
+	lv_obj_set_pos(w->obj, x, y);
+	w->x = x; w->y = y;
+}
+
+static win_t *window(const char *name, int x, int y, int w, int h, int dark)
+{
+	win_t *wn = calloc(1, sizeof(*wn));
+	wn->name = name; wn->x = x; wn->y = y; wn->w = w; wn->h = h; wn->dark = dark;
+	lv_obj_t *o = box(layer, x, y, w, h, dark ? 0x1e1e20 : 0xf6f5f8, LV_OPA_COVER, 11);
+	lv_obj_set_style_border_width(o, 1, 0);
+	lv_obj_set_style_border_color(o, dark ? C(0x48484c) : C(0xc8c6cc), 0);
+	lv_obj_set_style_shadow_width(o, 34, 0); lv_obj_set_style_shadow_offset_y(o, 10, 0);
+	lv_obj_set_style_shadow_color(o, C(0x000000), 0); lv_obj_set_style_shadow_opa(o, LV_OPA_30, 0);
+	wn->obj = o;
+	lv_obj_t *t = box(o, 0, 0, w, 30, dark ? 0x2a2a2d : 0xe9e7ec, LV_OPA_COVER, 11);
+	lv_obj_set_style_border_side(t, LV_BORDER_SIDE_BOTTOM, 0);
+	lv_obj_set_style_border_width(t, 1, 0); lv_obj_set_style_border_color(t, dark ? C(0x3a3a3e) : C(0xd3d1d7), 0);
+	lv_obj_add_event_cb(t, drag_cb, LV_EVENT_PRESSING, wn);
+	wn->title = t;
+	static const uint32_t light[] = { 0xff5f57, 0xfebc2e, 0x28c840 };
+	lv_event_cb_t cbs[] = { close_cb, min_cb, zoom_cb };
+	for (int i = 0; i < 3; i++) {
+		lv_obj_t *b = box(t, 12 + i * 20, 9, 12, 12, light[i], LV_OPA_COVER, LV_RADIUS_CIRCLE);
+		lv_obj_set_style_border_width(b, 1, 0); lv_obj_set_style_border_color(b, C(0x000000), 0); lv_obj_set_style_border_opa(b, 30, 0);
+		lv_obj_set_ext_click_area(b, 4);
+		lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_add_event_cb(b, cbs[i], LV_EVENT_CLICKED, wn);
+	}
+	lv_obj_t *tl = text(t, name, F14, dark ? 0xc9c9ce : 0x3c3b40);
+	lv_obj_align(tl, LV_ALIGN_CENTER, 0, 0);
+	wn->body = box(o, 0, 30, w, h - 30, 0, LV_OPA_TRANSP, 0);
+	lv_obj_remove_flag(wn->body, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+	wins[nwins++] = wn;
+	return wn;
+}
+
+/* ---------------------------------------------------------------- About */
+static void about_build(win_t *w)
+{
+	lv_obj_t *b = w->body;
+	lv_obj_t *badge = box(b, 26, 34, 104, 104, 0x5b3fd0, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+	lv_obj_set_style_bg_grad_color(badge, C(0xf08a6c), 0); lv_obj_set_style_bg_grad_dir(badge, LV_GRAD_DIR_VER, 0);
+	lv_obj_set_style_shadow_width(badge, 18, 0); lv_obj_set_style_shadow_opa(badge, LV_OPA_30, 0); lv_obj_set_style_shadow_offset_y(badge, 5, 0);
+	lv_obj_t *bl = text(badge, "XNU", F28, 0xffffff); lv_obj_center(bl);
+	char ostype[32], rel[32], ver[256], mach[32], host[64];
+	str_sysctl("kern.ostype", ostype, sizeof ostype); str_sysctl("kern.osrelease", rel, sizeof rel);
+	str_sysctl("kern.version", ver, sizeof ver); str_sysctl("hw.machine", mach, sizeof mach);
+	str_sysctl("kern.hostname", host, sizeof host);
+	const char *x = strstr(ver, "xnu-"); char xnu[48] = "xnu";
+	if (x) { size_t n = strcspn(x, "~/ "); snprintf(xnu, sizeof xnu, "%.*s", (int)n, x); }
+	lv_obj_t *t = text(b, ostype, F28, 0x1d1d1f); lv_obj_set_pos(t, 158, 22);
+	char line[160];
+	snprintf(line, sizeof line, "Version %s  (%s)", rel, xnu);
+	t = text(b, line, F12, 0x6e6e73); lv_obj_set_pos(t, 160, 58);
+	long long mem = num_sysctl("hw.memsize"), ncpu = num_sysctl("hw.ncpu");
+	struct { long sec; int usec; } boot = { 0 };
+	size_t bl_ = sizeof boot; sysctlbyname("kern.boottime", &boot, &bl_, NULL, 0);
+	const char *k[] = { "Processor", "Kernel arch", "Memory", "Kernel built", "Host name", "Runs in" };
+	char v[6][96];
+	snprintf(v[0], 96, "kwemu arm64, %lld CPU%s (JIT to wasm)", ncpu, ncpu == 1 ? "" : "s");
+	snprintf(v[1], 96, "%s (hw.machine)", mach);
+	snprintf(v[2], 96, "%lld MB", mem >> 20);
+	snprintf(v[4], 96, "%s", host[0] ? host : "localhost");
+	const char *colon = strchr(ver, ':'); const char *semi = colon ? strchr(colon, ';') : NULL;
+	snprintf(v[3], 96, "%.*s", colon && semi ? (int)(semi - colon - 2) : 0, colon ? colon + 2 : "");
+	snprintf(v[5], 96, "a web page (XNU compiled to WebAssembly)");
+	for (int i = 0; i < 6; i++) {
+		lv_obj_t *kl = text(b, k[i], F12, 0x1d1d1f); lv_obj_set_pos(kl, 160, 90 + i * 21);
+		lv_obj_t *vl = text(b, v[i], F12, 0x6e6e73); lv_obj_set_pos(vl, 250, 90 + i * 21);
+		lv_obj_set_size(vl, w->w - 262, 16); lv_label_set_long_mode(vl, LV_LABEL_LONG_DOT);
+	}
+	(void)boot;
+}
+
+/* ---------------------------------------------------------------- Activity Monitor: KERN_PROC_ALL */
+struct xtimeval { long tv_sec; int tv_usec; };
+struct extern_proc {   /* bsd/sys/proc.h, LP64 */
+	union { struct { void *f, *b; } st; struct xtimeval start; } p_un;
+	void *p_vmspace, *p_sigacts; int p_flag; char p_stat; int p_pid, p_oppid, p_dupfd; void *user_stack, *exit_thread;
+	int p_debugger, sigwait; unsigned p_estcpu; int p_cpticks; uint32_t p_pctcpu; void *p_wchan; char *p_wmesg;
+	unsigned p_swtime, p_slptime; struct xtimeval it[2], p_rtime; uint64_t p_uticks, p_sticks, p_iticks; int p_traceflag;
+	void *p_tracep; int p_siglist; void *p_textvp; int p_holdcnt; uint32_t p_sigmask, p_sigignore, p_sigcatch;
+	unsigned char p_priority, p_usrpri; char p_nice; char p_comm[17]; void *p_pgrp, *p_addr; unsigned short p_xstat, p_acflag; void *p_ru;
+};
+#define KINFO_PROC_SIZE 648
+#define EPROC_PPID 264     /* struct eproc: e_paddr, e_sess, e_pcred(104), e_ucred(80), e_vm(64), then e_ppid */
+static lv_obj_t *am_table, *am_chart, *am_head;
+static lv_chart_series_t *am_ser;
+static void am_refresh(lv_timer_t *t)
+{
+	(void)t;
+	win_t *w = lv_timer_get_user_data(t);
+	if (lv_obj_has_flag(w->obj, LV_OBJ_FLAG_HIDDEN)) return;
+	int mib[3] = { 1, 14, 0 };
+	size_t len = 0;
+	if (sysctl(mib, 3, NULL, &len, NULL, 0) < 0) return;
+	len += 16 * KINFO_PROC_SIZE;
+	char *buf = malloc(len);
+	if (sysctl(mib, 3, buf, &len, NULL, 0) < 0) { free(buf); return; }
+	int n = (int)(len / KINFO_PROC_SIZE);
+	lv_table_set_row_count(am_table, n + 1);
+	static const char *st = "?IRSTZ";
+	for (int i = 0; i < n; i++) {
+		struct extern_proc *p = (struct extern_proc *)(buf + (size_t)(n - 1 - i) * KINFO_PROC_SIZE);
+		int ppid; memcpy(&ppid, buf + (size_t)(n - 1 - i) * KINFO_PROC_SIZE + sizeof(struct extern_proc) + EPROC_PPID, 4);
+		char comm[18]; memcpy(comm, p->p_comm, 17); comm[17] = 0;
+		lv_table_set_cell_value_fmt(am_table, i + 1, 0, "%d", p->p_pid);
+		lv_table_set_cell_value(am_table, i + 1, 1, comm[0] ? comm : "kernel_task");
+		lv_table_set_cell_value_fmt(am_table, i + 1, 2, "%c", st[(unsigned)p->p_stat < 6 ? p->p_stat : 0]);
+		lv_table_set_cell_value_fmt(am_table, i + 1, 3, "%d", ppid);
+		lv_table_set_cell_value_fmt(am_table, i + 1, 4, "%d", p->p_priority);
+	}
+	free(buf);
+	long long freep = num_sysctl("vm.page_free_count"), psz = num_sysctl("hw.pagesize"), mem = num_sysctl("hw.memsize");
+	long long freemb = freep * psz >> 20;
+	lv_label_set_text_fmt(am_head, "%d processes    %lld MB free of %lld MB    page size %lld", n, freemb, mem >> 20, psz);
+	lv_chart_set_range(am_chart, LV_CHART_AXIS_PRIMARY_Y, 0, (int32_t)(mem >> 20));
+	lv_chart_set_next_value(am_chart, am_ser, (int32_t)((mem >> 20) - freemb));
+}
+
+static void am_build(win_t *w)
+{
+	lv_obj_t *b = w->body;
+	am_head = text(b, "", F12, 0x3c3b40); lv_obj_set_pos(am_head, 14, 8);
+	am_table = lv_table_create(b);
+	lv_obj_set_pos(am_table, 0, 30); lv_obj_set_size(am_table, w->w, w->h - 30 - 30 - 90);
+	lv_table_set_column_count(am_table, 5);
+	static const char *hd[] = { "PID", "Process", "State", "Parent", "Priority" };
+	static const int cw[] = { 70, 200, 70, 80, 90 };
+	for (int i = 0; i < 5; i++) { lv_table_set_cell_value(am_table, 0, i, hd[i]); lv_table_set_column_width(am_table, i, cw[i] * w->w / 520); }
+	lv_obj_set_style_text_font(am_table, F12, LV_PART_ITEMS);
+	lv_obj_set_style_pad_ver(am_table, 4, LV_PART_ITEMS);
+	lv_obj_set_style_pad_hor(am_table, 12, LV_PART_ITEMS);
+	lv_obj_set_style_border_width(am_table, 0, 0); lv_obj_set_style_radius(am_table, 0, 0);
+	lv_obj_set_style_border_width(am_table, 0, LV_PART_ITEMS);
+	lv_obj_set_style_bg_color(am_table, C(0xffffff), 0);
+	am_chart = lv_chart_create(b);
+	lv_obj_set_pos(am_chart, 14, w->h - 30 - 84); lv_obj_set_size(am_chart, w->w - 28, 74);
+	lv_chart_set_type(am_chart, LV_CHART_TYPE_LINE);
+	lv_chart_set_point_count(am_chart, 60);
+	lv_chart_set_div_line_count(am_chart, 3, 0);
+	lv_obj_set_style_size(am_chart, 0, 0, LV_PART_INDICATOR);
+	lv_obj_set_style_line_width(am_chart, 2, LV_PART_ITEMS);
+	lv_obj_set_style_bg_color(am_chart, C(0x1e1e20), 0); lv_obj_set_style_border_width(am_chart, 0, 0);
+	lv_obj_set_style_line_color(am_chart, C(0x3a3a3e), LV_PART_MAIN);
+	am_ser = lv_chart_add_series(am_chart, C(0x34c759), LV_CHART_AXIS_PRIMARY_Y);
+	lv_obj_t *cl = text(am_chart, "MEMORY USED", F12, 0x8e8e93); lv_obj_align(cl, LV_ALIGN_TOP_LEFT, 0, -4);
+	lv_timer_t *t = lv_timer_create(am_refresh, 1000, w);
+	am_refresh(t);
+}
+
+/* ---------------------------------------------------------------- Calculator */
+static lv_obj_t *calc_disp;
+static double calc_acc, calc_cur;
+static char calc_op, calc_buf[32] = "0";
+static int calc_typing;
+static void calc_show(double v)
+{
+	if (fabs(v) < 1e15 && v == (long long)v) snprintf(calc_buf, sizeof calc_buf, "%lld", (long long)v);
+	else snprintf(calc_buf, sizeof calc_buf, "%.10g", v);
+}
+static double calc_apply(double a, char op, double b)
+{
+	switch (op) { case '+': return a + b; case '-': return a - b; case 'x': return a * b; case '/': return b ? a / b : NAN; }
+	return b;
+}
+static void calc_press(const char *k)
+{
+	if (isdigit((unsigned char)k[0]) || k[0] == '.') {
+		if (!calc_typing) { strcpy(calc_buf, "0"); calc_typing = 1; }
+		if (k[0] == '.' && strchr(calc_buf, '.')) return;
+		if (strcmp(calc_buf, "0") == 0 && k[0] != '.') calc_buf[0] = 0;
+		if (strlen(calc_buf) < 12) strcat(calc_buf, k);
+		calc_cur = atof(calc_buf);
+	} else if (!strcmp(k, "AC")) { calc_acc = calc_cur = 0; calc_op = 0; calc_typing = 0; strcpy(calc_buf, "0"); }
+	else if (!strcmp(k, "+/-")) { calc_cur = -calc_cur; calc_show(calc_cur); }
+	else if (!strcmp(k, "%")) { calc_cur /= 100; calc_show(calc_cur); }
+	else if (!strcmp(k, "=")) { if (calc_op) { calc_cur = calc_apply(calc_acc, calc_op, calc_cur); calc_op = 0; calc_show(calc_cur); } calc_typing = 0; }
+	else { if (calc_op && calc_typing) { calc_cur = calc_apply(calc_acc, calc_op, calc_cur); calc_show(calc_cur); } calc_acc = calc_cur; calc_op = k[0]; calc_typing = 0; }
+	lv_label_set_text(calc_disp, calc_buf);
+}
+static void calc_cb(lv_event_t *e) { calc_press(lv_event_get_user_data(e)); }
+static void calc_key(win_t *w, unsigned c)
+{
+	(void)w;
+	char k[2] = { (char)c, 0 };
+	if (isdigit(c) || c == '.' || c == '+' || c == '-' || c == '/' || c == '%') calc_press(k);
+	else if (c == '*' || c == 'x') calc_press("x");
+	else if (c == '=' || c == 13) calc_press("=");
+	else if (c == 27 || c == 'c') calc_press("AC");
+}
+static void calc_build(win_t *w)
+{
+	lv_obj_t *b = w->body;
+	calc_disp = text(b, "0", F48, 0xffffff);
+	lv_obj_set_width(calc_disp, w->w - 28); lv_obj_set_style_text_align(calc_disp, LV_TEXT_ALIGN_RIGHT, 0);
+	lv_obj_set_pos(calc_disp, 14, 14);
+	static const char *keys[] = { "AC", "+/-", "%", "/", "7", "8", "9", "x", "4", "5", "6", "-", "1", "2", "3", "+", "0", ".", "=" };
+	int bw = 48, gap = 8, x0 = 12, y0 = 82;
+	for (int i = 0, r = 0, c = 0; i < 19; i++) {
+		int wide = !strcmp(keys[i], "0");
+		uint32_t col = i < 3 ? 0xa5a5a5 : (c == 3 || !strcmp(keys[i], "=")) ? 0xff9f0a : 0x3a3a3c;
+		lv_obj_t *k = box(b, x0 + c * (bw + gap), y0 + r * (bw + gap), wide ? bw * 2 + gap : bw, bw, col, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+		lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_style_bg_color(k, lv_color_lighten(C(col), 60), LV_STATE_PRESSED);
+		const char *lbl = !strcmp(keys[i], "x") ? "\xc3\x97" : !strcmp(keys[i], "/") ? "\xc3\xb7" : keys[i];
+		lv_obj_t *l = text(k, keys[i], i < 3 ? F16 : F20, i < 3 ? 0x000000 : 0xffffff);
+		(void)lbl;
+		if (wide) lv_obj_align(l, LV_ALIGN_LEFT_MID, 19, 0); else lv_obj_center(l);
+		lv_obj_add_event_cb(k, calc_cb, LV_EVENT_CLICKED, (void *)keys[i]);
+		c += wide ? 2 : 1;
+		if (c >= 4) { c = 0; r++; }
+	}
+	w->on_key = calc_key;
+}
+
+/* ---------------------------------------------------------------- Finder: the file system XNU mounted */
+static lv_obj_t *fi_list, *fi_path;
+static char fi_cwd[256] = "/";
+static void fi_load(const char *dir);
+static void fi_click(lv_event_t *e)
+{
+	const char *name = lv_event_get_user_data(e);
+	char p[256];
+	if (!strcmp(name, "..")) { strcpy(p, fi_cwd); char *s = strrchr(p, '/'); if (s && s != p) *s = 0; else strcpy(p, "/"); }
+	else snprintf(p, sizeof p, "%s%s%s", fi_cwd, strcmp(fi_cwd, "/") ? "/" : "", name);
+	struct stat st;
+	if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) fi_load(p);
+}
+static void fi_side(lv_event_t *e) { fi_load(lv_event_get_user_data(e)); }
+static int fi_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+static void fi_load(const char *dir)
+{
+	DIR *d = opendir(dir);
+	if (!d) return;
+	snprintf(fi_cwd, sizeof fi_cwd, "%s", dir);
+	lv_label_set_text(fi_path, fi_cwd);
+	lv_obj_clean(fi_list);
+	static char *names[512]; int n = 0;
+	for (int i = 0; i < n; i++) free(names[i]);
+	struct dirent *de;
+	while ((de = readdir(d)) && n < 512) if (de->d_name[0] != '.') names[n++] = strdup(de->d_name);
+	closedir(d);
+	qsort(names, n, sizeof *names, fi_cmp);
+	if (strcmp(dir, "/")) { lv_obj_t *bt = lv_list_add_button(fi_list, LV_SYMBOL_UP, ".."); lv_obj_add_event_cb(bt, fi_click, LV_EVENT_CLICKED, ".."); }
+	for (int i = 0; i < n; i++) {
+		char p[512]; struct stat st;
+		snprintf(p, sizeof p, "%s%s%s", dir, strcmp(dir, "/") ? "/" : "", names[i]);
+		int isdir = stat(p, &st) == 0 && S_ISDIR(st.st_mode);
+		char label[160];
+		if (isdir) snprintf(label, sizeof label, "%s", names[i]);
+		else if (st.st_size >= 1 << 20) snprintf(label, sizeof label, "%s   %.1f MB", names[i], st.st_size / 1048576.0);
+		else snprintf(label, sizeof label, "%s   %lld KB", names[i], (long long)(st.st_size + 1023) / 1024);
+		lv_obj_t *bt = lv_list_add_button(fi_list, isdir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_FILE, label);
+		lv_obj_set_style_text_font(bt, F12, 0);
+		lv_obj_set_style_pad_ver(bt, 5, 0);
+		lv_obj_t *ic = lv_obj_get_child(bt, 0);
+		if (ic) lv_obj_set_style_text_color(ic, isdir ? C(0x3a8ef6) : C(0x8e8e93), 0);
+		lv_obj_add_event_cb(bt, fi_click, LV_EVENT_CLICKED, names[i]);
+	}
+}
+static void fi_build(win_t *w)
+{
+	lv_obj_t *b = w->body;
+	lv_obj_t *side = box(b, 0, 0, 130, w->h - 30, 0xe8e6ec, LV_OPA_COVER, 0);
+	lv_obj_t *t = text(side, "Favorites", F12, 0x8e8e93); lv_obj_set_pos(t, 14, 10);
+	static const char *fav[] = { "/", "/bin", "/usr/bin", "/sbin", "/etc", "/tmp", "/dev" };
+	for (int i = 0; i < 7; i++) {
+		lv_obj_t *r = box(side, 6, 32 + i * 26, 118, 24, 0xd5d3da, LV_OPA_TRANSP, 6);
+		lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_STATE_PRESSED);
+		char s[48]; snprintf(s, sizeof s, LV_SYMBOL_DIRECTORY "  %s", fav[i]);
+		lv_obj_t *l = text(r, s, F12, 0x3c3b40); lv_obj_align(l, LV_ALIGN_LEFT_MID, 8, 0);
+		lv_obj_add_event_cb(r, fi_side, LV_EVENT_CLICKED, (void *)fav[i]);
+	}
+	fi_path = text(b, "/", F14, 0x1d1d1f); lv_obj_set_pos(fi_path, 146, 8);
+	fi_list = lv_list_create(b);
+	lv_obj_set_pos(fi_list, 130, 32); lv_obj_set_size(fi_list, w->w - 130, w->h - 30 - 32);
+	lv_obj_set_style_radius(fi_list, 0, 0); lv_obj_set_style_border_width(fi_list, 0, 0);
+	lv_obj_set_style_pad_all(fi_list, 2, 0);
+	fi_load("/");
+}
+
+/* ---------------------------------------------------------------- Terminal: zsh on a pty */
+enum { TCOLS = 72, TROWS = 16, TLINES = 200 };
+static char term_scr[TLINES][TCOLS + 1];
+static int term_row, term_col, term_fd = -1;
+static lv_obj_t *term_label;
+static char term_esc[32]; static int term_esc_n;
+static void term_put(unsigned char c)
+{
+	if (term_esc_n) {                                   /* drop escape sequences */
+		if (term_esc_n < 31) term_esc[term_esc_n++] = c;
+		if ((term_esc[1] == '[' && term_esc_n > 2 && c >= 0x40 && c <= 0x7e) || (term_esc[1] == ']' && c == 7) ||
+		    (term_esc[1] != '[' && term_esc[1] != ']' && term_esc_n >= 2) || term_esc_n >= 31) term_esc_n = 0;
+		return;
+	}
+	if (c == 27) { term_esc[0] = c; term_esc_n = 1; return; }
+	if (c == '\r') { term_col = 0; return; }
+	if (c == '\b') { if (term_col) term_col--; return; }
+	if (c == '\n' || term_col >= TCOLS) {
+		term_row++; if (c == '\n') term_col = 0; else term_col = 0;
+		if (term_row >= TLINES) { memmove(term_scr[0], term_scr[1], sizeof term_scr[0] * (TLINES - 1)); term_row = TLINES - 1; }
+		memset(term_scr[term_row], 0, TCOLS + 1);
+		if (c == '\n') return;
+	}
+	if (c == '\t') { do term_scr[term_row][term_col++] = ' '; while (term_col % 8 && term_col < TCOLS); return; }
+	if (c < 32 || c > 126) return;
+	for (int i = (int)strlen(term_scr[term_row]); i < term_col; i++) term_scr[term_row][i] = ' ';
+	term_scr[term_row][term_col++] = (char)c;
+}
+static void term_render(void)
+{
+	static char out[(TCOLS + 2) * TROWS + 8];
+	int first = term_row - TROWS + 1; if (first < 0) first = 0;
+	char *o = out;
+	for (int r = first; r <= term_row; r++) {
+		size_t n = strlen(term_scr[r]);
+		while (r == term_row && n > (size_t)term_col && term_scr[r][n - 1] == ' ') n--;   /* zsh's PROMPT_SP blanks */
+		memcpy(o, term_scr[r], n); o += n;
+		if (r == term_row) { for (int i = (int)n; i < term_col; i++) *o++ = ' '; *o++ = '_'; }
+		else *o++ = '\n';
+	}
+	*o = 0;
+	lv_label_set_text(term_label, out);
+}
+static void term_poll(lv_timer_t *t)
+{
+	(void)t;
+	if (term_fd < 0) return;
+	char buf[4096]; ssize_t n; int any = 0;
+	static FILE *log; static int log_init;
+	if (!log_init++ && getenv("DESKTOP_PTYLOG")) log = fopen(getenv("DESKTOP_PTYLOG"), "w");
+	while ((n = read(term_fd, buf, sizeof buf)) > 0) {
+		for (ssize_t i = 0; i < n; i++) term_put((unsigned char)buf[i]);
+		if (log) { fwrite(buf, 1, n, log); fflush(log); }
+		any = 1;
+	}
+	if (any) term_render();
+	while (waitpid(-1, NULL, WNOHANG) > 0) {}
+}
+static void term_start(win_t *w)
+{
+	(void)w;
+	if (term_fd >= 0) return;
+	int m, s;
+	struct { unsigned short row, col, x, y; } ws = { TROWS, TCOLS, 0, 0 };
+	if (openpty(&m, &s, NULL, NULL, &ws) < 0) { term_put('!'); term_render(); return; }
+	pid_t pid = fork();
+	if (pid == 0) {
+		setsid(); ioctl(s, TIOCSCTTY, 0);
+		dup2(s, 0); dup2(s, 1); dup2(s, 2); if (s > 2) close(s); close(m);
+		setenv("TERM", "dumb", 1); setenv("PS1", "%n@xnu %1~ %# ", 1); setenv("HOME", "/", 1);
+		execl("/bin/zsh", "zsh", "-f", "-i", (char *)NULL);
+		_exit(127);
+	}
+	close(s);
+	fcntl(m, F_SETFL, fcntl(m, F_GETFL) | O_NONBLOCK);
+	term_fd = m;
+}
+static void term_key(win_t *w, unsigned c)
+{
+	(void)w;
+	if (term_fd < 0) return;
+	const char *seq = NULL; char ch[4];
+	switch (c) {
+	case 13: seq = "\r"; break; case 8: seq = "\x7f"; break;
+	case KWFB_K_UP: seq = "\x1b[A"; break; case KWFB_K_DOWN: seq = "\x1b[B"; break;
+	case KWFB_K_RIGHT: seq = "\x1b[C"; break; case KWFB_K_LEFT: seq = "\x1b[D"; break;
+	default: if (c < 128) { ch[0] = (char)c; ch[1] = 0; seq = ch; }
+	}
+	if (seq) write(term_fd, seq, strlen(seq));
+}
+static void term_build(win_t *w)
+{
+	term_label = text(w->body, "", &jbmono_13, 0xe6e6e6);
+	lv_obj_set_pos(term_label, 10, 8);
+	lv_obj_set_style_text_line_space(term_label, 0, 0);
+	w->on_open = term_start; w->on_key = term_key;
+	lv_timer_create(term_poll, 30, w);
+	term_render();
+}
+
+/* ---------------------------------------------------------------- Sketch */
+static lv_obj_t *sk_canvas; static uint32_t *sk_buf; static int sk_w, sk_h, sk_lx = -1, sk_ly; static uint32_t sk_color = 0xff3a8ef6;
+static void sk_dot(int x, int y)
+{
+	for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++)
+		if (dx * dx + dy * dy <= 10 && x + dx >= 0 && x + dx < sk_w && y + dy >= 0 && y + dy < sk_h) sk_buf[(y + dy) * sk_w + x + dx] = sk_color;
+}
+static void sk_draw(lv_event_t *e)
+{
+	lv_point_t p; lv_indev_get_point(lv_indev_active(), &p);
+	lv_area_t a; lv_obj_get_coords(sk_canvas, &a);
+	int x = p.x - a.x1, y = p.y - a.y1;
+	if (lv_event_get_code(e) == LV_EVENT_PRESSED || sk_lx < 0) { sk_lx = x; sk_ly = y; }
+	int steps = abs(x - sk_lx) > abs(y - sk_ly) ? abs(x - sk_lx) : abs(y - sk_ly);
+	for (int i = 0; i <= steps; i++) sk_dot(sk_lx + (x - sk_lx) * i / (steps ? steps : 1), sk_ly + (y - sk_ly) * i / (steps ? steps : 1));
+	sk_lx = x; sk_ly = y;
+	lv_obj_invalidate(sk_canvas);
+}
+static void sk_up(lv_event_t *e) { (void)e; sk_lx = -1; }
+static void sk_pick(lv_event_t *e) { sk_color = (uint32_t)(uintptr_t)lv_event_get_user_data(e); }
+static void sk_build(win_t *w)
+{
+	sk_w = w->w - 2; sk_h = w->h - 30 - 40;
+	sk_buf = malloc(sk_w * sk_h * 4);
+	for (int i = 0; i < sk_w * sk_h; i++) sk_buf[i] = 0xffffffff;
+	sk_canvas = lv_canvas_create(w->body);
+	lv_canvas_set_buffer(sk_canvas, sk_buf, sk_w, sk_h, LV_COLOR_FORMAT_ARGB8888);
+	lv_obj_set_pos(sk_canvas, 1, 40);
+	lv_obj_add_flag(sk_canvas, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_event_cb(sk_canvas, sk_draw, LV_EVENT_PRESSED, NULL);
+	lv_obj_add_event_cb(sk_canvas, sk_draw, LV_EVENT_PRESSING, NULL);
+	lv_obj_add_event_cb(sk_canvas, sk_up, LV_EVENT_RELEASED, NULL);
+	static const uint32_t pal[] = { 0xff1d1d1f, 0xff3a8ef6, 0xffff3b30, 0xffff9f0a, 0xff34c759, 0xffaf52de };
+	for (int i = 0; i < 6; i++) {
+		lv_obj_t *c = box(w->body, 12 + i * 30, 9, 22, 22, pal[i] & 0xffffff, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+		lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_style_border_width(c, 2, LV_STATE_PRESSED); lv_obj_set_style_border_color(c, C(0xffffff), 0);
+		lv_obj_add_event_cb(c, sk_pick, LV_EVENT_CLICKED, (void *)(uintptr_t)pal[i]);
+	}
+}
+
+/* ---------------------------------------------------------------- menu bar, dock, cursor */
+static void clock_tick(lv_timer_t *t)
+{
+	(void)t;
+	time_t now = time(NULL); struct tm tm; localtime_r(&now, &tm);
+	char s[64]; strftime(s, sizeof s, "%a %e %b  %H:%M:%S", &tm);
+	lv_label_set_text(clock_l, s);
+}
+
+static void dock_cb(lv_event_t *e)
+{
+	win_t *w = lv_event_get_user_data(e);
+	lv_obj_t *icon = lv_event_get_current_target(e);
+	lv_anim_t a; lv_anim_init(&a);                          /* the bounce */
+	lv_anim_set_var(&a, icon); lv_anim_set_exec_cb(&a, anim_y);
+	lv_anim_set_values(&a, 8, -6); lv_anim_set_duration(&a, 150); lv_anim_set_playback_duration(&a, 220);
+	lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+	lv_anim_start(&a);
+	win_open(w);
+}
+
+static lv_obj_t *dock_icon(lv_obj_t *dock, int i, uint32_t c1, uint32_t c2, const char *glyph, const lv_font_t *f, uint32_t gc, win_t *w)
+{
+	lv_obj_t *ic = box(dock, 10 + i * 58, 8, 48, 48, c1, LV_OPA_COVER, 12);
+	lv_obj_set_style_bg_grad_color(ic, C(c2), 0); lv_obj_set_style_bg_grad_dir(ic, LV_GRAD_DIR_VER, 0);
+	lv_obj_set_style_shadow_width(ic, 8, 0); lv_obj_set_style_shadow_opa(ic, LV_OPA_20, 0); lv_obj_set_style_shadow_offset_y(ic, 2, 0);
+	lv_obj_add_flag(ic, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_set_style_image_recolor_opa(ic, 0, 0);
+	lv_obj_set_style_bg_color(ic, lv_color_darken(C(c1), 40), LV_STATE_PRESSED);
+	lv_obj_t *g = text(ic, glyph, f, gc); lv_obj_center(g);
+	lv_obj_add_event_cb(ic, dock_cb, LV_EVENT_CLICKED, w);
+	w->dot = box(dock, 10 + i * 58 + 22, 60, 4, 4, 0xffffff, LV_OPA_80, 2);
+	lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
+	return ic;
+}
+
+static lv_image_dsc_t cursor_dsc;
+static void make_cursor(lv_indev_t *in)
+{
+	static const char *art[] = { "B", "BB", "BWB", "BWWB", "BWWWB", "BWWWWB", "BWWWWWB", "BWWWWWWB", "BWWWWWWWB", "BWWWWWWWWB",
+		"BWWWWWWWWWB", "BWWWWWWBBBBB", "BWWWBWWB", "BWWBBWWB", "BWB  BWWB", "BB   BWWB", "B     BWWB", "      BWWB", "       BB" };
+	enum { CW = 13, CH = 19 };
+	static uint32_t px[CW * CH];
+	for (int y = 0; y < CH; y++) for (int x = 0; x < CW; x++) {
+		char c = x < (int)strlen(art[y]) ? art[y][x] : ' ';
+		px[y * CW + x] = c == 'B' ? 0xff000000 : c == 'W' ? 0xffffffff : 0;
+	}
+	cursor_dsc.header.magic = LV_IMAGE_HEADER_MAGIC; cursor_dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
+	cursor_dsc.header.w = CW; cursor_dsc.header.h = CH; cursor_dsc.header.stride = CW * 4;
+	cursor_dsc.data_size = sizeof px; cursor_dsc.data = (const uint8_t *)px;
+	lv_obj_t *img = lv_image_create(lv_layer_sys());
+	lv_image_set_src(img, &cursor_dsc);
+	lv_indev_set_cursor(in, img);
+}
+
+static void on_key(unsigned code)
+{
+	if (focused && focused->on_key && !lv_obj_has_flag(focused->obj, LV_OBJ_FLAG_HIDDEN)) focused->on_key(focused, code);
+}
+
+int main(int argc, char **argv)
+{
+	signal(SIGPIPE, SIG_IGN);
+	fbfd = open("/dev/fb0", O_RDWR);
+	if (fbfd < 0) { perror("desktop: /dev/fb0"); return 1; }
+	struct kwfb_info info;
+	if (ioctl(fbfd, KWFB_INFO, &info) < 0) { perror("desktop: KWFB_INFO"); return 1; }
+	W = info.width; H = info.height;
+	fbbuf = calloc(W * H, 4);
+	double t0 = tick_ms();
+	lv_init();
+	lv_tick_set_cb(tick_ms);
+	lv_display_t *d = lv_display_create(W, H);
+	lv_display_set_color_format(d, LV_COLOR_FORMAT_XRGB8888);
+	lv_display_set_buffers(d, fbbuf, NULL, W * H * 4, LV_DISPLAY_RENDER_MODE_DIRECT);
+	lv_display_set_flush_cb(d, flush_cb);
+	lv_display_set_theme(d, lv_theme_default_init(d, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_GREY), false, F14));
+	lv_indev_t *in = lv_indev_create();
+	lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
+	lv_indev_set_read_cb(in, ptr_read);
+	make_cursor(in);
+
+	lv_obj_t *scr = lv_screen_active();
+	lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+	make_wallpaper();
+	lv_obj_t *wall = lv_image_create(scr); lv_image_set_src(wall, &wall_dsc); lv_obj_set_pos(wall, 0, 0);
+	layer = box(scr, 0, 0, W, H, 0, LV_OPA_TRANSP, 0);
+	lv_obj_remove_flag(layer, LV_OBJ_FLAG_CLICKABLE);
+
+	/* menu bar */
+	lv_obj_t *mb = box(scr, 0, 0, W, 26, 0x101018, LV_OPA_40, 0);
+	lv_obj_t *logo = box(mb, 14, 7, 12, 12, 0xffffff, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+	lv_obj_set_style_bg_grad_color(logo, C(0xf9b46b), 0); lv_obj_set_style_bg_grad_dir(logo, LV_GRAD_DIR_VER, 0);
+	menu_app = text(mb, "Desktop", F14, 0xffffff); lv_obj_set_pos(menu_app, 38, 4);
+	const char *menus[] = { "File", "Edit", "View", "Window", "Help" };
+	for (int i = 0; i < 5; i++) { menus_l[i] = text(mb, menus[i], F14, 0xf2f2f7); lv_obj_set_pos(menus_l[i], 150 + i * 60, 4); }
+	set_focus(NULL);
+	char rel[32]; str_sysctl("kern.osrelease", rel, sizeof rel);
+	char right[64]; snprintf(right, sizeof right, "XNU on wasm  " LV_SYMBOL_BATTERY_FULL);
+	lv_obj_t *rl = text(mb, right, F14, 0xf2f2f7); lv_obj_align(rl, LV_ALIGN_RIGHT_MID, -190, 0);
+	clock_l = text(mb, "", F14, 0xffffff); lv_obj_align(clock_l, LV_ALIGN_RIGHT_MID, -14, 0);
+	lv_obj_set_width(clock_l, 170); lv_obj_set_style_text_align(clock_l, LV_TEXT_ALIGN_RIGHT, 0);
+	lv_timer_create(clock_tick, 1000, NULL); clock_tick(NULL);
+
+	/* windows */
+	win_t *about = window("About This Mac", 300, 120, 460, 260, 0); about_build(about);
+	win_t *am = window("Activity Monitor", 470, 80, 520, 380, 0); am_build(am);
+	win_t *calc = window("Calculator", 60, 70, 232, 384, 1); calc->dark = 2; calc_build(calc);
+	win_t *fi = window("Finder", 120, 110, 560, 330, 0); fi_build(fi);
+	win_t *term = window("Terminal", 230, 160, TCOLS * 8 + 20, TROWS * 17 + 30 + 18, 1); term_build(term);
+	win_t *sk = window("Sketch", 330, 60, 420, 330, 0); sk_build(sk);
+
+	/* dock */
+	int nd = 6, dw = 10 + nd * 58;
+	lv_obj_t *dock = box(scr, (W - dw) / 2, H - 76, dw, 68, 0xffffff, 70, 20);
+	lv_obj_set_style_border_width(dock, 1, 0); lv_obj_set_style_border_color(dock, C(0xffffff), 0); lv_obj_set_style_border_opa(dock, 90, 0);
+	dock_icon(dock, 0, 0x5ac8fa, 0x1e6fd9, LV_SYMBOL_DIRECTORY, F28, 0xffffff, fi);
+	dock_icon(dock, 1, 0x3a3a3c, 0x111113, ">_", F20, 0x34c759, term);
+	dock_icon(dock, 2, 0x2c2c2e, 0x0a0a0c, LV_SYMBOL_LIST, F28, 0x34c759, am);
+	dock_icon(dock, 3, 0xffb340, 0xff8a00, "=", F28, 0xffffff, calc);
+	dock_icon(dock, 4, 0xa78bfa, 0x6d28d9, LV_SYMBOL_EDIT, F28, 0xffffff, sk);
+	dock_icon(dock, 5, 0xd1d1d6, 0x8e8e93, "i", F28, 0xffffff, about);
+
+	for (int i = 1; i < argc; i++)
+		if (!strcmp(argv[i], "--open") && i + 1 < argc) {
+			char *list = strdup(argv[++i]);
+			for (char *tok = strtok(list, ","); tok; tok = strtok(NULL, ",")) {
+				win_t *w = !strcmp(tok, "about") ? about : !strcmp(tok, "activity") ? am : !strcmp(tok, "calc") ? calc :
+				    !strcmp(tok, "finder") ? fi : !strcmp(tok, "terminal") ? term : !strcmp(tok, "sketch") ? sk : NULL;
+				if (w) win_open(w);
+			}
+		}
+	lv_timer_handler();
+	printf("desktop: %ux%u, first frame in %.0f ms\n", W, H, tick_ms() - t0);
+	fflush(stdout);
+	for (;;) {
+		pump_input();
+		uint32_t next = lv_timer_handler();
+		if (next > 10) next = 10;
+		if (mq_t == mq_h) usleep(next * 1000);
+	}
+}
