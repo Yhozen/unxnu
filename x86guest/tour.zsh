@@ -42,7 +42,12 @@ n "   \$ qjs demo.js; arch -x86_64 qjs demo.js    (QuickJS: JavaScript in Darwin
 qjs /usr/share/demo/demo.js; arch -x86_64 qjs /usr/share/demo/demo.js
 n "   \$ micropython demo.py; arch -x86_64 micropython demo.py   (Python, _thread on bsdthreads)"
 micropython /usr/share/demo/demo.py; arch -x86_64 micropython /usr/share/demo/demo.py
-h "8. CoreMark, same source, both ISAs (short run; >=10 s runs are in the README)"
+h "8. CoreMark, same source, three ways (short run; >=10 s runs are in the README)"
 n "   arm64 :"; coremark-arm64 0x0 0x0 0x66 ${CM_ARM:-600} | grep -E "Iterations/Sec|Correct|seedcrc"
 n "   x86_64:"; coremark-x86_64 0x0 0x0 0x66 ${CM_X86:-120} | grep -E "Iterations/Sec|Correct|seedcrc"
-h "Done. Try: arch -x86_64 uhello | busybox-x86_64 ls -la / | coremark-x86_64 0 0 0x66 300"
+n "   x86-64 Linux ELF, lifted by pisco (pisetta):"; coremark-lifted 0x0 0x0 0x66 ${CM_LIFT:-400} | grep -E "Iterations/Sec|seedcrc"
+h "9. pisetta: Linux x86-64 ELFs lifted to arm64 Mach-O by pisco (the full show: lifted)"
+hi-lifted | head -3
+n "   \$ sqlite3-lifted < demo.sql; lua-lifted demo.lua; qjs-lifted demo.js"
+sqlite3-lifted < /usr/share/demo/demo.sql | head -1; lua-lifted /usr/share/demo/demo.lua; qjs-lifted /usr/share/demo/demo.js
+h "Done. Try: lifted | arch -x86_64 uhello | busybox-x86_64 ls -la / | coremark-x86_64 0 0 0x66 300"
