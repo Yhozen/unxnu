@@ -108,8 +108,11 @@ What is new here, on top of LakoMoor/xnu-unkernel:
 11. **Teleport: snapshot a running lifted process on one kernel, resume it on the other.**
    - pisco makes the instruction after every `syscall` a resume point of its lifted function, beside the return
      addresses. So a lifted Linux program's whole state is its `Cpu` registers plus guest memory, at any syscall.
-   - `rt/xnu.c` keeps that memory at the same addresses on every kernel: the image at its link address, then an
-     arena right after it for the stack and every anonymous mmap.
+   - `rt/xnu.c` tracks that memory as regions: the image at its link address, plus the stack and every anonymous
+     mmap. Under Linux these come from an arena right after the image. Under XNU the kernel picks them, because
+     pages XNU/wasm places itself are much faster than pages at addresses the program chooses: lifted CoreMark ran
+     1290–1490 it/s against 620–890 in an A/B in one boot. A restore maps every region at its old address first thing
+     in `main`, with a hint only and never by clobbering.
    - With `PISETTA_SNAP=path`, a line `!teleport` read from stdin writes a snapshot with that read *pending*: registers,
      the writable image pages, the stack from RSP down to the red zone, and the mmaps, non-zero pages only. Lua with
      some state is about 650 KB raw and 20 KB gzipped.
