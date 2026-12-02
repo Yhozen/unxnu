@@ -391,3 +391,11 @@ bsd/dev/wasm/kern_machdep.c):
   - After a restore the arena follows the current kernel.
   - Restore maps the snapshot's regions first thing in main (before stdio or malloc can take them), with a hint only. A taken address is an error, never clobbered.
 - Measured after the fix: coremark-lifted on XNU 1090 / 1291 / 1395 it/s. The teleport round trip in Chromium still ends in "home again: 42 1000 1000000 XNU -> Linux -> XNU".
+
+## 2026-12-02 14:53 -03 — resumed after the ~14:53 interruption
+- A make-proof.sh started at 14:53 is still recording (reel stage). Leaving it to finish.
+- Open items:
+  - a Node headless teleport runner (no browser);
+  - the gzip|base64 corruption seen once on XNU;
+  - the intermittent bus error after `arch -x86_64 zsh` in the reel;
+  - re-recording the proof; README/page/proof centered on pisetta + teleport.
