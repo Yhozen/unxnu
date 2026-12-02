@@ -242,3 +242,8 @@ bsd/dev/wasm/kern_machdep.c):
   arm64 "wasm: 4 threads, mutex counter 80000 (expect 80000), checksum 99999006, detached thread ran: yes" in 0.05 s.
   x86-64: same line with "x86_64", 0.35 s. thr2 spin test: preemption between threads works (all 3 counters advance).
 - Commits: musl c44d89a, xnu-src c7a259e, libpthread (local commit in xu/tools/libpthread).
+
+## 2026-12-02 13:28 -03 — sqlite3 + lua ported, arm64 udot finding
+- New x86guest/ports/build.sh: SQLite 3.50.4 amalgamation + Lua 5.4.7 built from source for arm64 and x86_64, lipo'd universal into /usr/bin; plus static aarch64-linux-musl ELFs for the Linux pane (ports/out).
+- sqlite link hit duplicate ___malloc_allzerop: ulibc.py only weakened aliases in top-level .c; now scans included .c too.
+- arm64 sqlite died "illegal hardware instruction" at a udot: clang's default apple-m1 CPU emits DotProd, which kwemu doesn't implement. xnu-cc arm64 now uses -mcpu=apple-m1+nodotprod+nordm+nofp16fml+nofp16 (objdump: 0 dot). Measured: arm64 `sqlite3 < demo.sql` 0.45 s, correct output.

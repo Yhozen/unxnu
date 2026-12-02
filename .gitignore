@@ -28,3 +28,5 @@ node_modules/
 /demo/serve.log
 linux-side/package/
 linux-side/*.tgz
+ports-src/
+x86guest/ports/out/
