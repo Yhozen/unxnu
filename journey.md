@@ -216,3 +216,11 @@ bsd/dev/wasm/kern_machdep.c):
   - Live viewport resize while 'winch 4' runs → 3 SIGWINCH, size 129x43.
   - Headless: COLUMNS follows (132 40). Jobs get their own pgrp (pid 5 pgrp 5, tcgetpgrp 5).
 - Small oddity: 'winch' started right after a ^Z/kill sequence saw 80x24 first, and later 129x43. zsh may restore an old winsize. Not chased.
+
+## 2026-12-02 13:13 (Santiago) — tty finished, proof re-recorded
+- The "80x24 oddity" was the cause, not zsh: kmopen() reset the winsize to 80x24 on every open of the console (/dev/tty too).
+  Now km.c keeps the last host size (wasm_host_rows/cols) across opens (xnu-src 6dc6280). probe-tty: winch starts at 129x43.
+- demo/tools/make-proof.sh re-records everything: headless-boot.log, tour, the reel (now includes arch -x86_64 zsh → bash → exit),
+  duo, and tty-probe.txt. Run at 13:07–13:09: the reel is 124 frames / 32.2 s, and the tour terminal shows step 7 (sticky arch) correct.
+  With the host size set, long lines no longer garble in the page.
+- Next: real pthreads in musl-darwin (bsdthread_register/create/terminate), arm64 first, then x86 threads in thread_set_wq_state64.

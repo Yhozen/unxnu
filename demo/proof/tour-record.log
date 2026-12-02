@@ -1,0 +1,7 @@
+[0.51] page loaded
+[0.51] console: Failed to load resource: the server responded with a status of 404 (Not Found)
+[1.04] READY ["kernel + rootfs fetched: 0.14 s","\"Darwin Kernel Version…\": 0.20 s","load_init_program: 0.44 s","zsh prompt: 0.51 s","kwemu JIT (wasm blocks): –","xnu-x86.wasm: 10.85 MiB","rootfs-x86.cpio: 9.24 MiB"]
+[1.17] $ tour
+[4.87] prompt back
+[8.52] video: 57 frames, 5.3 s
+[8.65] done

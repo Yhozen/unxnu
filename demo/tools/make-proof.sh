@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Re-record everything under demo/proof (needs demo/serve.mjs on 127.0.0.1:8642).
+set -eu
+cd "$(dirname "$0")"
+node --experimental-wasm-jspi ../headless.mjs -k ../kernel/xnu-x86.wasm -i ../kernel/rootfs-x86.cpio --raw \
+  -c 'uname -srm' -c 'arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch' -c sigtest -c date > ../proof/headless-boot.log 2>&1
+node record.mjs --tour --video --tag tour > ../proof/tour-record.log 2>&1
+node record.mjs --video --tag reel --pause 1.2 \
+  --cmd 'uname -srm' --cmd 'x86hello' --cmd ':clear' \
+  --cmd 'uhello; arch -x86_64 uhello' --cmd 'arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch' --cmd ':clear' \
+  --cmd 'arch -x86_64 zsh' --cmd 'arch; uname -m; echo zsh $ZSH_VERSION; uhello' --cmd 'bash -c "echo bash \$BASH_VERSION as \$(arch)"' --cmd 'exit' --cmd ':clear' \
+  --cmd 'mixpipe' --cmd 'sigtest' --cmd ':clear' --cmd 'race' --cmd ':clear' --cmd 'neofetch' > ../proof/reel-record.log 2>&1
+node record-duo.mjs --video > ../proof/duo-record.log 2>&1
+node probe-tty.mjs > ../proof/tty-probe.txt 2>&1
+ls -la ../proof

@@ -1,0 +1,11 @@
+[0.67] console: Failed to load resource: the server responded with a status of 404 (Not Found)
+[0.67] page loaded; crossOriginIsolated=true
+[1.22] READY shell at 0.55 s | zsh prompt at 0.51 s
+[2.16] both: uname -a  /  uname -a
+[5.80] both: echo hello from both kernels | sha256sum  /  echo hello from both kernels | sha256sum
+[9.43] both: seq 1 20000 | grep 7 | sha256sum  /  seq 1 20000 | grep 7 | sha256sum
+[13.05] both: uname -m  /  arch -x86_64 uhello
+[16.67] wormhole
+[20.03] wormhole carried {"fromLinux":"H4sIAAAAAAACAz1Oy26DMBC89ytW6gVEY9ZeGxtOlZoj7an5AMBLQkoNIoByyreHqkouo5HmWXZh\nucLK06UbAlhBQicQLeGHp8D9+4PEEB3qJcwLNH0Vjs+AUkIKB1GSKFQZWqlR6hxV0lQ2J2JtPVU7\neePrKG8PiySDMhcO4zcoy/2z5DTP46VI02M3n5ZaNMNv2vfrP+zGaThzM4tNBMu5yWvjK9+03jPJ\nTLVEmTFcO2Y0Hp20zlIcw2uG1LptDqvWwed2+WtYgRCkLLQqtIHD9wf8PXu5A9pDUEYLAQAA","fromDarwin":"H4sIAAAAAAAAAy3LTQ6CMBAG0D2n+Ja6gBQK9Ye48x5mKoM20tG01OrtCQnbl7wrhewETVe1lUKm\n6IuPG1DrM0IScfLA/GT8juZmWsTJ3Rm7V2afVsMY3jKDZdj3SEKeUXpE+sdt9BjlW9PlQNY2ndGK\nT5as0sUCHDAIWHgAAAA="}
+[29.08] video: 87 frames, ffmpeg exit 0 
+[29.20] done

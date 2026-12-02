@@ -1,0 +1,25 @@
+vm: starting swapfile creation thread
+vm: starting swapfile GC thread
+VM Swap Subsystem is ON
+load_init_program: attempting to load /sbin/launchd
+localhost# stty size; sleep 30; echo slept
+43 129
+^C
+localhost# echo after-ctrl-c $?
+after-ctrl-c 130
+localhost# sleep 20
+^Z
+zsh: suspended  sleep 20
+localhost# jobs; kill %1
+[1]  + suspended  sleep 20
+localhost# 
+[1]  + terminated  sleep 20
+localhost# winch 4
+pid 6 pgrp 6 sid 2 tcgetpgrp 6 /dev/tty ok
+size 129x43
+self SIGWINCH -> handler ran 1 time(s)
+after: 3 SIGWINCH, size 129x43
+localhost# stty size
+43 129
+localhost# 
+elapsed 11.243

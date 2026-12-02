@@ -1,66 +1,66 @@
-[    0.030165] kwemu: features fp asimd aes pmull sha1 sha2 crc32 atomics cpuid sha3 sha512 (kwe
+[    0.018015] kwemu: features fp asimd aes pmull sha1 sha2 crc32 atomics cpuid sha3 sha512 (kwe
 mu implements 0xff, enabled 0xff)
-[    0.034735] Memory: 2052048K/2097088K available (0K kernel code, 671K rwdata, 836K rodata, 24
+[    0.019635] Memory: 2052048K/2097088K available (0K kernel code, 671K rwdata, 836K rodata, 24
 K init, 9529K bss, 44416K reserved, 0K cma-reserved)
-[    0.045140] devtmpfs: initialized
-[    0.046750] posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
-[    0.046885] futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
-[    0.047565] NET: Registered PF_NETLINK/PF_ROUTE protocol family
-[    0.053290] usbcore: registered new interface driver usbfs
-[    0.053430] usbcore: registered new interface driver hub
-[    0.053470] usbcore: registered new device driver usb
-[    0.053620] videodev: Linux video capture interface: v2.00
-[    0.053700] Advanced Linux Sound Architecture Driver Initialized.
-[    0.057060] Bluetooth: Core ver 2.22
-[    0.057150] NET: Registered PF_BLUETOOTH protocol family
-[    0.057170] Bluetooth: HCI device and connection manager initialized
-[    0.057225] Bluetooth: HCI socket layer initialized
-[    0.057250] Bluetooth: L2CAP socket layer initialized
-[    0.057285] Bluetooth: SCO socket layer initialized
-[    0.057505] clocksource: Switched to clocksource wasm_clock
-[    0.060240] NET: Registered PF_INET protocol family
-[    0.060835] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
-[    0.063775] tcp_listen_portaddr_hash hash table entries: 1024 (order: 1, 8192 bytes, linear)
-[    0.063875] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
-[    0.063920] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
-[    0.065180] TCP bind hash table entries: 16384 (order: 6, 262144 bytes, linear)
-[    0.065520] TCP: Hash tables configured (established 16384 bind 16384)
-[    0.065965] UDP hash table entries: 1024 (order: 4, 65536 bytes, linear)
-[    0.066335] NET: Registered PF_UNIX/PF_LOCAL protocol family
-[    0.068185] Unpacking initramfs...
-[    0.072395] workingset: timestamp_bits=62 (anon: 57) max_order=19 bucket_order=0 (anon: 0)
-[    0.073455] squashfs: version 4.0 (2009/01/31) Phillip Lougher
-[    0.078375] fuse: init (API version 7.46)
-[    0.078580] 9p: Installing v9fs 9p2000 file system support
-[    0.079485] io scheduler mq-deadline registered
-[    0.079595] io scheduler kyber registered
-[    0.079860] kwfb: no host display
-[    0.083995] Freeing initrd memory: 1568K
-[    0.084305] loop: module loaded
-[    0.084420] kwshm: no host shm
-[    0.084690] kwnet: no host network
-[    0.084970] tun: Universal TUN/TAP device driver, 1.6
-[    0.085445] usbcore: registered new interface driver ch341
-[    0.085500] usbserial: USB Serial support registered for ch341-uart
-[    0.085545] usbcore: registered new interface driver cp210x
-[    0.085575] usbserial: USB Serial support registered for cp210x
-[    0.085820] usbcore: registered new interface driver ftdi_sio
-[    0.085865] usbserial: USB Serial support registered for FTDI USB Serial Device
-[    0.085925] usbcore: registered new interface driver pl2303
-[    0.085950] usbserial: USB Serial support registered for pl2303
-[    0.086080] kwinput: no host input
-[    0.086720] kwcam: no host camera
-[    0.087045] kwsnd: no host audio
-[    0.088110] NET: Registered PF_PACKET protocol family
-[    0.088365] 9pnet: Installing 9P2000 support
-[    0.088565] NET: Registered PF_VSOCK protocol family
-[    0.088790] kwvsock: host vsock, guest CID 3
-[    0.090270] registered taskstats version 1
-[    0.094030] ALSA device list:
-[    0.094090]   No soundcards found.
-[    0.095250] Freeing unused kernel image (initmem) memory: 24K
-[    0.095315] This architecture does not have kernel memory protection.
-[    0.095430] Run /init as init process
+[    0.032590] devtmpfs: initialized
+[    0.034085] posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.034175] futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
+[    0.035000] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.037730] usbcore: registered new interface driver usbfs
+[    0.037885] usbcore: registered new interface driver hub
+[    0.037920] usbcore: registered new device driver usb
+[    0.037995] videodev: Linux video capture interface: v2.00
+[    0.038045] Advanced Linux Sound Architecture Driver Initialized.
+[    0.042815] Bluetooth: Core ver 2.22
+[    0.042900] NET: Registered PF_BLUETOOTH protocol family
+[    0.042920] Bluetooth: HCI device and connection manager initialized
+[    0.042960] Bluetooth: HCI socket layer initialized
+[    0.042980] Bluetooth: L2CAP socket layer initialized
+[    0.043015] Bluetooth: SCO socket layer initialized
+[    0.043310] clocksource: Switched to clocksource wasm_clock
+[    0.046580] NET: Registered PF_INET protocol family
+[    0.046935] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.048840] tcp_listen_portaddr_hash hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.048915] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.048940] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.049060] TCP bind hash table entries: 16384 (order: 6, 262144 bytes, linear)
+[    0.049260] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.049570] UDP hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.049815] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.051220] Unpacking initramfs...
+[    0.054695] workingset: timestamp_bits=62 (anon: 57) max_order=19 bucket_order=0 (anon: 0)
+[    0.055510] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.055790] fuse: init (API version 7.46)
+[    0.055905] 9p: Installing v9fs 9p2000 file system support
+[    0.059930] Freeing initrd memory: 1568K
+[    0.060780] io scheduler mq-deadline registered
+[    0.060820] io scheduler kyber registered
+[    0.060990] kwfb: no host display
+[    0.062695] loop: module loaded
+[    0.062785] kwshm: no host shm
+[    0.062970] kwnet: no host network
+[    0.063175] tun: Universal TUN/TAP device driver, 1.6
+[    0.063625] usbcore: registered new interface driver ch341
+[    0.063695] usbserial: USB Serial support registered for ch341-uart
+[    0.063785] usbcore: registered new interface driver cp210x
+[    0.063850] usbserial: USB Serial support registered for cp210x
+[    0.063900] usbcore: registered new interface driver ftdi_sio
+[    0.063970] usbserial: USB Serial support registered for FTDI USB Serial Device
+[    0.064045] usbcore: registered new interface driver pl2303
+[    0.064075] usbserial: USB Serial support registered for pl2303
+[    0.064295] kwinput: no host input
+[    0.064895] kwcam: no host camera
+[    0.065165] kwsnd: no host audio
+[    0.066415] NET: Registered PF_PACKET protocol family
+[    0.066665] 9pnet: Installing 9P2000 support
+[    0.066835] NET: Registered PF_VSOCK protocol family
+[    0.067040] kwvsock: host vsock, guest CID 3
+[    0.068145] registered taskstats version 1
+[    0.070500] ALSA device list:
+[    0.070545]   No soundcards found.
+[    0.072995] Freeing unused kernel image (initmem) memory: 24K
+[    0.073055] This architecture does not have kernel memory protection.
+[    0.073140] Run /init as init process
 unkernel base shell (base-244d9d9a4fba2896): no distro image (no disk labelled kwroot)
 base ~ # uname -a
 Linux unkernel 7.3.4+ #603f80190af8 Mon Nov 30 11:42:45 UTC 2026 aarch64 Linux
