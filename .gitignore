@@ -35,3 +35,4 @@ pisetta/work/
 pisetta/out-*
 pisetta/*.elf
 pisetta/*.lifted.c
+/pisetta/*.lifted.env

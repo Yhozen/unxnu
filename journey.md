@@ -305,3 +305,9 @@ bsd/dev/wasm/kern_machdep.c):
   - coremark-arm64 (native arm64 Mach-O): 1929.3 it/s
   - Lua demo.lua: lua-lifted 1.12 s; x86-64 Mach-O 1.67 s; arm64 0.27 s. All print the same line.
 - pisetta/programs.sh builds hi/coremark/lua ELFs from source and lifts them into x86guest/root/usr/bin/*-lifted.
+
+## 2026-12-02 14:20 -03 — five lifted Linux programs on XNU: hi, CoreMark, Lua, SQLite, QuickJS
+- sqlite3-lifted: identical demo.sql output (1.11 s; native arm64 0.38 s).
+- qjs-lifted first failed with "indirect call or jump to 0x10531b0, which is no lifted function": QuickJS dispatches through computed gotos (&&label tables), which a static lifter can't follow. Built from a copy of quickjs.c switched to its Emscripten switch-dispatch path (work/quickjs-switch.c). Now demo.js prints the same line and -e works.
+- Size: the embedded ELF is now only the PT_LOAD byte range, and the Mach-O is linked with -S. sqlite3-lifted went from 12.4 MB to 5.8 MB; the five binaries total 11.9 MB; rootfs-x86.cpio is 29.4 MB (was 16.7).
+- lift.log, unlifted instructions (all rarely used x87 long-double/idiv paths): sqlite3 3, qjs 6, lua 3, coremark 0.
