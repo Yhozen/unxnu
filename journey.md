@@ -510,3 +510,14 @@ bsd/dev/wasm/kern_machdep.c):
   Esc or a click outside closes it.
 - **Found while testing:** the desktop once died at startup with SIGILL at the first instruction of lv_draw_sw_blend (`sub sp, sp, #0xb0`, esr 0x2000000). That is valid code, so the fetch saw the wrong bytes. crash.h now dumps the instruction words at pc on SIGILL.
 - Another boot panicked in claim_identity: `owner ctid 0`, i.e. the object is locked *shared*. Hypothesis: vm_fault holds the object shared, then pmap/zalloc needs an identity page of that same object, and the exclusive try-lock can never succeed. The kernel now records the last shared locker per object and prints "last shared locker is me" on retries; 12-run stress test running.
+
+## 2026-12-02 18:07 -03: new hero.mp4, Mission Control fix, claim diagnostics
+- **demo/proof/hero.mp4 re-recorded** (38.4 s, 4.93 MB, 1440×900, 30 fps, 1153 video frames; 772 page frames). Darwin prompt 0.46 s, desktop 1.95 s.
+  - Story: boot log → welcome banner → Spotlight "calc" → Calculator → Dock magnification sweep → Doom → Life (Intel) with its banner → app menu → About Life (Architecture Intel) → Spotlight "act" → Activity Monitor → Mission Control (7 windows) → Notification Center.
+  - Verified by extracting video frames at 4/12/26/36 s. hero-01..12 PNGs and hero-console.txt replace the old six.
+- **Doom was blank in Mission Control.** doomgeneric writes XRGB with X = 0, and a transformed window renders through an ARGB layer, so it became transparent. The desktop now forces X = 0xff when copying damage. The same fix applies to open and close animations.
+- **Stress (36 headless runs, boot plus 6 windows, three of them apps):**
+  - 35 finished; one froze the whole system right after a claim retry printed.
+  - 6 claim retries: every time the object lock was free again on the next try ("shared x0, last shared locker is me: no").
+  - So the shared-lock self-deadlock hypothesis is **not** confirmed. The panic now prints why, kr, excl/shared state and whether this thread was the last shared locker, and retries leave pause/resume/relocate breadcrumbs (xnu-src).
+- README: features, numbers, proof and the honest list updated (SIGILL fetch, shared-lock panic, freeze, Life stack SIGSEGV).

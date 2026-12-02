@@ -6,8 +6,9 @@ module and runs on **kwemu**, the user-mode CPU emulator from unkernel. It uses 
 end** and the **JIT tier**. It boots `launchd` → zsh in about 0.3 s headless and about 0.65 s in Chromium.
 
 **The headline: open the page and a Mac-style desktop is running on XNU about 2 s later, and every pixel of it comes
-from Mach-O processes on that kernel.** (`demo/web/index.html`; the 30 s hero recording is `demo/proof/hero.mp4`: boot log →
-desktop → Calculator → **Doom** → an Intel app → Activity Monitor; the longer tour is `demo/proof/desktop.mp4`.)
+from Mach-O processes on that kernel.** (`demo/web/index.html`; the 38 s hero recording is `demo/proof/hero.mp4`: boot log →
+desktop → Spotlight → Calculator → Dock magnification → **Doom** → an Intel app → About Life from a real menu →
+Activity Monitor → Mission Control → Notification Center; the longer tour is `demo/proof/desktop.mp4`.)
 
 1. XNU gets a display, in the way xnulinux gives XNU a Linux framebuffer: **`/dev/fb0`** (`kwfb`, a new BSD
    device in XNU's wasm machine layer). Its framebuffer is wired kernel memory, so the page reads the pixels straight
@@ -23,11 +24,22 @@ desktop → Calculator → **Doom** → an Intel app → Activity Monitor; the l
      x86-64 front end, through `arch -x86_64`, like a Rosetta app.
    - **Doom.app** is doomgeneric (GPL-2.0) built from source as an arm64 Mach-O, playing Freedoom (BSD-3) episode 1
      in a 640×400 window: keys and mouse go through the window server (Ctrl fires, Space opens, Shift runs).
-   - The Dock has 8 drawn icons, windows open, close and minimise with short scale/fade animations, and the wallpaper
-     is dithered so its gradients don't band.
+   - The Dock has 8 drawn icons that **magnify** under the pointer (eased, 1.45× / 1.2× / 1.06×). Windows open, close
+     and minimise with short scale/fade animations, and the wallpaper is dithered so its gradients don't band.
+   - **Menus open** (Apple, app, File, Edit, View, Window, Help) with hover rows, checkmarks and shortcut hints. They
+     have working items: About *app* (the app's bundle, PID, parent and architecture as XNU reports it), Close Window ⌘W,
+     Quit ⌘Q, Minimize ⌘M, Zoom, Bring All to Front, Hide Others, New Finder Window ⌘N, and a Window list.
+   - **Spotlight** (⌃Space or ⌘Space, or the magnifier): ranked results with icons for apps, windows and commands.
+   - **Mission Control** (F3 or ⌃↑): every window, client processes included, animates into a labelled grid; click one to pick it.
+   - **Notification banners** (welcome, "Life is an Intel app", "*app* quit unexpectedly: Signal 11 …" when the desktop
+     reaps a crashed app). **Notification Center** (click the clock) has a calendar, a live XNU widget (uptime,
+     processes, free memory, windows) and the history.
+   - A **crash reporter** (`macapp/crash.h`) in the desktop and every app prints `NAME: crashed: signal N at pc … lr …
+     fault … (esr …) bt …` (arm64) or `rip/rsp/rbp` (x86-64) to the console, and the instruction words on SIGILL.
 3. Everything in the windows is read from the running kernel:
    - **About This Mac** comes from `sysctl` (`kern.ostype`, `kern.osrelease`, `kern.version`, `hw.machine` = `wasm`,
-     `hw.memsize`).
+     `hw.memsize`). The kernel's build date is shown in local time; `rebuild.sh` pins it (XNU_BUILD_DATE) to xnu-src's
+     last commit when that tree is clean.
    - **Activity Monitor** lists XNU's processes (`KERN_PROC_ALL`) with a **Kind** column (Apple or Intel) taken from
      XNU's own `sysctl.proc_cputype`, plus a memory chart.
    - **Finder** browses the real root file system, and clicking a `.app` launches it.
@@ -201,7 +213,7 @@ node --experimental-wasm-jspi headless.mjs -k kernel/xnu-x86.wasm -i kernel/root
      -c 'uname -srm' -c 'arch -x86_64 uhello' -c sigtest -c lifted    # --nojit, --timeout s
 
 # recorded proof (headless Chromium 156 via puppeteer-core):
-cd tools && node record-hero.mjs --video        # the 30 s hero → proof/hero.mp4 + hero-NN-*.png + hero-console.txt
+cd tools && node record-hero.mjs --video        # the 38 s hero → proof/hero.mp4 + hero-NN-*.png + hero-console.txt
 node record-mac.mjs --video                     # the desktop tour → proof/desktop.mp4 + desktop-NN-*.png (about 50 s)
 node fb-node.mjs --run "desktop --open about,life" --every 2000 --max 10 --out /tmp/fb   # headless, PNGs from XNU memory
 ../../macapp/try.sh apps /tmp/apps 14              # rebuild macapp, repack rootfs, run a scripted scene headless
@@ -265,12 +277,14 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | desktop launch → first frame (headless) | 810–969 ms |
 | fbtest, 1024×640 full frames through KWFB_PRESENT (headless) | 436 frames/s |
 | Life.app (x86_64) through the window server | 16.3 generations/s (measured with a 60 ms timer, its cap then; was 7.7/s before the socket-buffer fix; the timer is now 40 ms) |
-| **hero recording, Chromium 156 (record-hero.mjs)** | **Darwin prompt 0.41–0.61 s, desktop 1.71–1.93 s; 707–766 page frames in 26 s; video 30.0 s, 5.16 MB, 1440×900 30 fps** |
+| **hero recording, Chromium 156 (record-hero.mjs)** | **now: Darwin prompt 0.44–0.66 s, desktop 1.95–2.23 s; 544–921 page frames in about 32 s; video 38.4 s, 4.93 MB, 1440×900 30 fps (3 takes). Before (30 s story): prompt 0.41–0.61 s, desktop 1.71–1.93 s, 5.16 MB** |
 | Doom.app, arm64 (headless, AK_STATS) | 45–66 fps app side (7.3–9 ms to send each 1 MB frame), 1612 frames in 30 s; about 44 page frames/s while playing in Chromium |
 | Doom.app / freedoom1.wad (episode 1, no sound lumps) | 0.58 MB / 17.47 MB |
 | rootfs-x86.cpio now (with Doom.app) / xnu-x86.wasm | 51.43 MB (21.90 MB gzip -9) / 11.38 MB (3.41 MB gzip -9) |
 | kwramfs written-file budget | 4 MB in 64 KiB chunks, then ENOSPC (`tests/fs.sh` ×3 + `tests/pipe.sh` pass; gzip of a 634,442 B file round-trips) |
 | hero runs after the vm_page_claim_identity fix | 6 of 6 clean (before: 2 of 5 failed, one desktop crash, one claim stall during Doom's start) |
+| stress, headless: boot + 6 windows incl. Calculator, Life (x86-64), Doom | 35 of 36 finished; 6 claim retries in 5 runs: the 4 runs that finished got the lock on the next try (≤ 2 ms); the fifth was the 1 whole-system freeze (see the honest list) |
+| crash banner (`kill -SEGV` Life from zsh, headless) | 6 of 8 runs show the banner and Life's own backtrace line; 1 run had no crash line, 1 ran into a boot panic |
 | desktop tour in Chromium (record-mac.mjs) | 1411 frames presented in 36 s; video 42.8 s, 2.65 MB |
 | usleep / poll overshoot on XNU/wasm | +1–2 ms (1 → 1.95 ms, 10 → 12.0 ms, 30 → 32.2 ms) |
 | sqlite3 / lua / qjs / micropython (universal) | 2.91 / 0.79 / 2.33 / 1.44 MB |
@@ -304,10 +318,17 @@ The last kernel line before userland is `load_init_program: attempting to load /
 launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch hops and CoreMark all run past that prompt.
 
 ## Proof (demo/proof/)
-- **`hero.mp4` (30.0 s) and `hero-01..06-*.png`, `hero-console.txt`: the tight story in Chromium 156, real CDP mouse
-  and keys, with captions:** the boot log (ends `load_init_program: attempting to load /sbin/launchd`, then the
-  command the page sends) → the desktop → Calculator `12*3.5=` → Doom from the Dock, walking and firing → Life as an
-  Intel app → Activity Monitor (Doom Apple, Life **Intel**).
+- **`hero.mp4` (38.4 s) and `hero-01..12-*.png`, `hero-console.txt`: the tight story in Chromium 156, real CDP mouse
+  and keys, with captions:**
+  - the boot log (ends `load_init_program: attempting to load /sbin/launchd`, then the command the page sends);
+  - the desktop with the welcome banner;
+  - Spotlight `calc` → Calculator `12*3.5=`;
+  - a sweep along the magnifying Dock → Doom, walking and firing;
+  - Life as an Intel app, with its banner;
+  - the app menu → About Life (Architecture: Intel);
+  - Spotlight `act` → Activity Monitor (Doom Apple, Life **Intel**);
+  - Mission Control with all seven windows live, Doom included;
+  - Notification Center.
 - **`desktop.mp4` (42.8 s) and `desktop-01..12-*.png`: the new page in Chromium 156, from page load (boot log over the
   display) to the desktop. The tour:**
   - Life.app animating as an Intel app;
@@ -349,8 +370,10 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 - The desktop is Mac-*style*, not macOS.
   - There is no Cocoa/AppKit, WindowServer, Quartz, launchd-launched apps or dyld. Apps are static Mach-Os that link
     LVGL and talk to the desktop over a socketpair.
-  - The menus are labels; they don't open.
-  - No resizing (zoom only), no hover effects, no clipboard, no wheel, no IME.
+  - Menus open, but View and Help have few items, and there is no menu keyboard navigation. Spotlight searches a
+    fixed list (apps, windows, commands), not files.
+  - No resizing (zoom only), no clipboard, no wheel, no IME. Mission Control shows a static grid (no live thumbnail
+    re-layout while open) and has no Spaces. Notification Center keeps the last 8 notifications, in memory only.
   - The page sends US-keyboard characters, arrows, Enter, Backspace, Esc, Tab and Ctrl-letters.
 - The Terminal window is a minimal VT. It drops escape sequences, has no colours and no cursor addressing, and uses
   TERM=dumb, so full-screen programs (vi, top) do not render. zsh printed `bad format for autoloadable feature:
@@ -370,7 +393,11 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
   - Early in the kwfb work, boot once panicked with `… stuck (wired 1)`. That has not been seen since.
   - Before the latest fix, 1 hero run in 5 stalled while Doom started, on `page … busy (q_state 10 = active, wired 0, busy 0)`. The page was owned by an object whose try-lock kept failing.
   - The fix relocates the page under the object lock when the claiming thread holds it already. The next 6 runs were clean, but the new path never logged in them, so the cause is not proven.
-  - Another run in those 5 had the desktop crash right after launching Calculator (`EXC_CORPSE_NOTIFY … pid 3`). It is not understood, and was not seen in the 7 runs since.
+  - Another run in those 5 had the desktop crash right after launching Calculator (`EXC_CORPSE_NOTIFY … pid 3`). With the crash reporter in place it was **not reproduced in about 60 runs since**, so its cause is still unknown.
+  - One headless run had the desktop die at start with **SIGILL at the first instruction of `lv_draw_sw_blend`** (`sub sp, sp, #0xb0`, esr 0x2000000). That is valid code, so the instruction fetch saw the wrong bytes: either a text page with wrong contents or a kwemu decode or JIT bug. The reporter now dumps the instruction words on SIGILL, but it has not recurred, so it is not explained. It may be the same bug as the Calculator-time desktop crash.
+  - One boot panicked `… stuck (q_state 8 …)` with the object lock held **shared** (owner 0). The kernel now records the last shared locker and prints whether it is the claiming thread. In 36 runs since, no retry was a self-deadlock (every time the lock was free again on the next try).
+  - One headless run in 24 **froze the whole system** right after a claim retry printed. It has not recurred with the new breadcrumbs (pause/resume, lock taken, relocate kr), so where it blocks is not yet known.
+  - Life (x86-64) once died with SIGSEGV at a fault address just under its stack top (`0x16fdffa50`, the stack ends at 0x16fe00000). Not reproduced.
 - x86-64 only covers **static** Mach-O. There is no dyld, no `LC_MAIN` dynamic binary and no x86 commpage.
 - pisetta (lifted Linux ELFs):
   - Static, single-threaded programs only: there is no `clone`/futex, no signals (`rt_sigaction` is accepted, nothing

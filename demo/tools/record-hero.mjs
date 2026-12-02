@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright 2026 Gabriel Perez
-// The hero recording (~30 s): boot log → desktop → apps launched from the Dock (Calculator, Doom) → an Intel app (Life)
-// → Activity Monitor showing which is which. Real CDP mouse and keyboard input into the page; story captions on the page.
+// The hero recording (~35 s): boot log → desktop → Spotlight → Calculator → Dock magnification → Doom → an Intel app (Life)
+// → menus / About Life → Activity Monitor → Mission Control → Notification Center. Real CDP mouse and keyboard input into the page; story captions on the page.
 //   node record-hero.mjs [--out DIR] [--tag hero] [--video] [--url URL] [--size 1440x900]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,29 +36,44 @@ catch (e) {   // keep XNU's console: a boot that never reaches the desktop is ev
 const marks = await page.evaluate(() => window.__mac.marks);
 console.log(`[${ts()}] live: ${JSON.stringify(Object.fromEntries(Object.entries(marks).map(([k, v]) => [k, +(v / 1000).toFixed(2)])))}`);
 await cap('<b>launchd → zsh → desktop</b>: a native arm64 Mach-O drawing on XNU\'s <span class="mono">/dev/fb0</span>');
-await sleep(1600); await shot('desktop');
+await sleep(1300); await shot('desktop');
 const r = await page.evaluate(() => { const b = document.querySelector('#fb').getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
 const P = (x, y) => [r.x + x * r.w / 1024, r.y + y * r.h / 640];
 const move = async (x, y, steps = 16) => page.mouse.move(...P(x, y), { steps });
 const click = async (x, y) => { await move(x, y); await sleep(110); await page.mouse.down(); await sleep(80); await page.mouse.up(); };
 const DOCKX = (1024 - (10 + 8 * 58)) / 2, dock = (i) => [DOCKX + 10 + i * 58 + 24, 640 - 76 + 8 + 24];   // Finder, Terminal, Activity, Calculator, Life, Doom, Sketch, About
 const hold = async (k, ms) => { await page.keyboard.down(k); await sleep(ms); await page.keyboard.up(k); };
-// Calculator.app
-await cap('Apps are separate processes from <span class="mono">/Applications/*.app</span>: <b>Calculator</b>');
-await click(...dock(3)); await sleep(1100); await page.keyboard.type('12*3.5=', { delay: 120 }); await sleep(900); await shot('calculator');
-// Doom.app
+const combo = async (mod, key) => { await page.keyboard.down(mod); await sleep(60); await page.keyboard.press(key); await sleep(60); await page.keyboard.up(mod); };
+// Spotlight → Calculator.app
+await cap('<b>Spotlight</b> (⌃Space): apps are separate processes from <span class="mono">/Applications/*.app</span>');
+await combo('Control', 'Space'); await sleep(450); await page.keyboard.type('calc', { delay: 140 }); await sleep(500); await shot('spotlight');
+await page.keyboard.press('Enter'); await sleep(1100); await page.keyboard.type('12*3.5=', { delay: 110 }); await sleep(700); await shot('calculator');
+// Dock magnification → Doom.app
 await cap('<b>Doom</b> (doomgeneric + Freedoom, built from source) as an arm64 Mac app on XNU');
-await click(...dock(5)); await sleep(2200);
-for (let i = 0; i < 4; i++) { await page.keyboard.press('Enter'); await sleep(420); }
-await sleep(900);
-await hold('ArrowUp', 1300); await hold('Control', 160); await sleep(250); await hold('ArrowRight', 420); await hold('ArrowUp', 900);
-await hold('Control', 160); await sleep(300); await hold('ArrowLeft', 650); await hold('ArrowUp', 700); await shot('doom');
+await move(...dock(0), 10); for (let i = 1; i <= 5; i++) { await move(...dock(i), 8); await sleep(90); } await sleep(250); await shot('dock');
+await click(...dock(5)); await sleep(1800);
+for (let i = 0; i < 4; i++) { await page.keyboard.press('Enter'); await sleep(350); }
+await sleep(500);
+await hold('ArrowUp', 900); await hold('Control', 160); await sleep(200); await hold('ArrowRight', 380); await hold('ArrowUp', 600);
+await hold('Control', 160); await sleep(150); await shot('doom');
 // Life.app, an Intel app
 await cap('<b>Life</b> prefers x86_64 in its Info.plist: it runs as an <b>Intel app</b> on kwemu\'s x86-64 front end');
-await click(...dock(4)); await sleep(2600); await shot('life-intel');
-// Activity Monitor
+await click(...dock(4)); await sleep(2300); await shot('life-intel');
+// app menu → About Life
+await cap('Real menus: <b>About Life</b> asks XNU which architecture the process runs');
+await click(52, 13); await sleep(450); await move(100, 42, 8); await sleep(350); await shot('menu');
+await click(100, 42); await sleep(1300); await shot('about-life');
+// Spotlight → Activity Monitor, then Mission Control
 await cap('<b>Activity Monitor</b> reads XNU\'s process table: Kind comes from the kernel (Apple = arm64, Intel = x86-64)');
-await click(...dock(2)); await sleep(2800); await shot('activity');
+await combo('Control', 'Space'); await sleep(350); await page.keyboard.type('act', { delay: 130 }); await sleep(300); await page.keyboard.press('Enter');
+await sleep(2200); await shot('activity');
+await cap('<b>Mission Control</b> (F3): every window, three of them other processes, one an Intel binary');
+await page.keyboard.press('F3'); await sleep(1500); await shot('mission-control');
+await page.keyboard.press('F3'); await sleep(700);
+// Notification Center
+await cap('<b>Notification Center</b>: live numbers from XNU, history of what just happened');
+await click(930, 13); await sleep(1500); await shot('notification-center');
+await page.keyboard.press('Escape'); await sleep(500);
 await move(560, 300, 10); await sleep(1200);
 fs.writeFileSync(path.join(out, `${tag}-console.txt`), await page.evaluate(() => window.__mac.dump()));
 const info = await page.evaluate(() => ({ frames: window.__mac.frames, status: document.querySelector('#status').textContent, jit: document.querySelector('#jit').textContent }));

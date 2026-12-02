@@ -17,9 +17,9 @@ wasm: 256 MiB of memory, kernel image 3004 KiB
 [PE_init_platform]
 [cpu_timebase_init]
 [PE_init_cpu]
-Darwin Kernel Version 25.4.0: Wed Dec 02 16:28:58 UTC 2026; unkernel:xnu-12377.1
+Darwin Kernel Version 25.4.0: Wed Dec 02 21:01:44 UTC 2026; unkernel:xnu-12377.1
 21.6~1/RELEASE_WASM
-pmap_startup() init/release time: 3620 microsec
+pmap_startup() init/release time: 3320 microsec
 vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
 VM bootstrap: 73 maps, 128 entries and 16 nodes available
 Maximum number of VM swap files: 100
@@ -69,7 +69,7 @@ ifnet_attach: Waiting for all kernel threads created for interface stf0 to get s
 cheduled at least once.
 ifnet_attach: All kernel threads created for interface stf0 have been scheduled 
 at least once. Proceeding.
-kwramfs: 238 files from the initrd (49.0 MB)
+kwramfs: 239 files from the initrd (49.2 MB)
 IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
 IOServicePH::systemPowerChange to 0x30
 IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
@@ -81,7 +81,10 @@ vm: starting swapfile GC thread
 VM Swap Subsystem is ON
 load_init_program: attempting to load /sbin/launchd
 localhost# TZ='<-03>3' desktop --open about &!
-localhost# desktop: 1024x640, first frame in 899 ms
+localhost# desktop: 1024x640, first frame in 997 ms
+desktop: notification: Welcome to Darwin: XNU 12377, compiled to WebAssembly, bo
+oted in this tab. The apps are real arm64 and x86-64 Mach-O.
+desktop: spotlight b Calculator
 desktop: launched /Applications/Calculator.app/Contents/MacOS/Calculator (pid 4)
 desktop: launched /Applications/Doom.app/Contents/MacOS/Doom (pid 5)
                            Doom Generic 0.1
@@ -124,4 +127,26 @@ I_InitGraphics: framebuffer: RGBA: 8888, red_off: 16, green_off: 8, blue_off: 0,
  transp_off: 24
 I_InitGraphics: DOOM screen size: w x h: 320 x 200
 I_InitGraphics: Auto-scaling factor: 2
+vm_page_claim_identity: page 0x<ptr> try 0: pausing (why 1)
+vm_page_claim_identity: page 0x<ptr> try 0: resumed
+vm_page_claim_identity: page 0x<ptr> try 1: object locked by another thread (kr 
+0, q_state 10, busy 0, object <ptr>, owner ctid 0, me <ptr>, shared x0, last sha
+red locker is me: no, my rwlocks 1)
+vm_page_claim_identity: page 0x<ptr> try 1: got the object lock, relocating
+vm_page_claim_identity: page 0x<ptr> try 1: relocate kr 0
+vm_page_claim_identity: page 0x<ptr> claimed after 2 ms
+vm_page_claim_identity: page 0x<ptr> try 0: pausing (why 1)
+vm_page_claim_identity: page 0x<ptr> try 0: resumed
+vm_page_claim_identity: page 0x<ptr> try 1: object locked by another thread (kr 
+0, q_state 10, busy 0, object <ptr>, owner ctid 0, me <ptr>, shared x0, last sha
+red locker is me: no, my rwlocks 1)
+vm_page_claim_identity: page 0x<ptr> try 1: got the object lock, relocating
+vm_page_claim_identity: page 0x<ptr> try 1: relocate kr 0
+vm_page_claim_identity: page 0x<ptr> claimed after 2 ms
 desktop: launched /Applications/Life.app/Contents/MacOS/Life (pid 6)
+desktop: notification: Life is an Intel app: Its x86-64 code runs through kwemu'
+s JIT, next to arm64 apps, on one XNU.
+desktop: spotlight b Activity Monitor
+desktop: mission control, 6 windows
+desktop: notification center open
+desktop: notification center closed

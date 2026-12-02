@@ -821,7 +821,13 @@ static void client_pump(client_t *c)
 		else if (h.type == WS_DAMAGE && c->win && h.len >= sizeof(struct ws_damage)) {
 			struct ws_damage d; memcpy(&d, b, sizeof d);
 			if (d.x + d.w <= (uint32_t)c->w && d.y + d.h <= (uint32_t)c->h && h.len >= sizeof d + d.w * d.h * 4) {
-				for (uint32_t y = 0; y < d.h; y++) memcpy(c->px + (d.y + y) * c->w + d.x, b + sizeof d + (size_t)y * d.w * 4, d.w * 4);
+				/* XRGB with X = 0 (doomgeneric) would be transparent when the window renders through an ARGB layer
+				 * (open/close animations, Mission Control): make X opaque */
+				for (uint32_t y = 0; y < d.h; y++) {
+					uint32_t *dst = c->px + (d.y + y) * c->w + d.x; const uint8_t *src = b + sizeof d + (size_t)y * d.w * 4;
+					memcpy(dst, src, d.w * 4);
+					for (uint32_t x = 0; x < d.w; x++) dst[x] |= 0xff000000u;
+				}
 				lv_area_t a; lv_obj_get_coords(c->img, &a);
 				lv_area_t r = { a.x1 + (int)d.x, a.y1 + (int)d.y, a.x1 + (int)(d.x + d.w) - 1, a.y1 + (int)(d.y + d.h) - 1 };
 				lv_image_cache_drop(&c->dsc);
@@ -935,7 +941,7 @@ static void nb_click(lv_event_t *e)
 }
 static lv_obj_t *note_card(lv_obj_t *parent, int x, int y, int w, const note_t *n, lv_image_dsc_t *d)
 {
-	lv_obj_t *b = box(parent, x, y, w, 72, 0xf6f5f8, 246, 16);
+	lv_obj_t *b = box(parent, x, y, w, 72, 0xf6f5f8, LV_OPA_COVER, 16);
 	lv_obj_set_style_border_width(b, 1, 0); lv_obj_set_style_border_color(b, C(0xffffff), 0); lv_obj_set_style_border_opa(b, 160, 0);
 	lv_obj_set_style_shadow_width(b, 30, 0); lv_obj_set_style_shadow_offset_y(b, 8, 0); lv_obj_set_style_shadow_opa(b, LV_OPA_30, 0);
 	if (n->icon) {
@@ -1019,7 +1025,7 @@ static void nc_toggle(void)
 static void nc_click(lv_event_t *e) { (void)e; nc_toggle(); }
 static lv_obj_t *widget(lv_obj_t *p, int y, int h, const char *title)
 {
-	lv_obj_t *b = box(p, 0, y, 316, h, 0xf6f5f8, 244, 18);
+	lv_obj_t *b = box(p, 0, y, 316, h, 0xf6f5f8, LV_OPA_COVER, 18);
 	lv_obj_set_style_shadow_width(b, 30, 0); lv_obj_set_style_shadow_offset_y(b, 8, 0); lv_obj_set_style_shadow_opa(b, LV_OPA_20, 0);
 	lv_obj_set_style_border_width(b, 1, 0); lv_obj_set_style_border_color(b, C(0xffffff), 0); lv_obj_set_style_border_opa(b, 150, 0);
 	lv_obj_t *t = text(b, title, F12, 0x8e8e93); lv_obj_set_pos(t, 16, 12);
