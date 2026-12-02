@@ -267,3 +267,9 @@ bsd/dev/wasm/kern_machdep.c):
 - duo page button + window.__duo.dbhole(): the Linux aarch64 ELF sqlite3 creates /tmp/w.db (row 1) and gzip+base64 carries it across the page. On Darwin the x86-64 Mach-O adds row 2 and the arm64 Mach-O adds row 3, then it goes back to Linux, which prints all 3 rows with `-box`.
 - Proof: duo-09.png, duo.mp4 (174 frames), duo-linux-terminal.txt. Payload 287 B → Darwin, 352 B → Linux.
 - Linux pane now gets the xterm size (vm.resize) so long lines don't wrap at 80 cols (stty size 55 96).
+
+## 2026-12-02 13:41 -03 — __thread works (Mach-O TLV without dyld), arm64 + x86-64
+- musl __init_tls (#ifdef __MACH__): walks _mh_execute_header for S_THREAD_LOCAL_REGULAR/ZEROFILL sections → musl's static TLS module (image, len, size, max align), so __copy_tls gives every pthread its own copy. __darwin_tlv_off = dtv[1] - tp.
+- __tlv_bootstrap thunks (arm64: only x0 changes, x1 spilled; x86-64: only rax). The compiler keeps live values in x8–x10 / rcx, rdx across TLV calls, so this matters.
+- Finding: ld64.lld writes the descriptor's thunk field *relative to the TLV template* (0xffff…c724 = __tlv_bootstrap - __thread_data) because it expects dyld to bind _tlv_bootstrap. First run segfaulted on that. Fix: S_THREAD_LOCAL_VARIABLES descriptors are patched at startup, as dyld does.
+- New universal `tlv` test: 4 threads, data + bss + 64-aligned TLVs. Both ISAs print PASS (main counter 1001, per-thread 2000..5000). In the tour and on the index button.
