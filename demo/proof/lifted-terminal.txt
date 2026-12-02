@@ -18,7 +18,7 @@ wasm: 256 MiB of memory, kernel image 3004 KiB
 [cpu_timebase_init]
 [PE_init_cpu]
 Darwin Kernel Version 25.4.0: Wed Dec 02 16:05:58 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_WASM
-pmap_startup() init/release time: <ptr> microsec
+pmap_startup() init/release time: 3560 microsec
 vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
 VM bootstrap: 73 maps, 128 entries and 16 nodes available
 Maximum number of VM swap files: 100
@@ -60,7 +60,7 @@ ifnet_attach: All kernel threads created for interface gif0 have been scheduled 
 skip attaching fsw to lo0 using legacy TX model
 ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at least once.
 ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
-kwramfs: 211 files from the initrd (<ptr> KiB)
+kwramfs: 212 files from the initrd (<ptr> KiB)
 IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
 IOServicePH::systemPowerChange to 0x30
 IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
@@ -81,24 +81,25 @@ hello from a lifted x86-64 Linux ELF, argc=3, pid 4
   version: #1 lifted by pisco, on Darwin 25.4.0
   cpuid brand: pisetta: x86-64 lifted to arm64 by pisco
   sse2 dot: 33.582031
+  its x86-64 code: 22159 bytes at 0x1000000, crc32 7767d190
 
 == Real programs from source, lifted: SQLite, Lua, QuickJS (same output as their native builds)
-   sqlite3-lifted: 5647 KiB arm64 Mach-O, carrying the x86-64 Linux image it was lifted from
-   lua-lifted: 1551 KiB arm64 Mach-O, carrying the x86-64 Linux image it was lifted from
-   qjs-lifted: 4032 KiB arm64 Mach-O, carrying the x86-64 Linux image it was lifted from
+   sqlite3-lifted: 5666 KiB arm64 Mach-O, carrying the x86-64 Linux image it was lifted from
+   lua-lifted: 1570 KiB arm64 Mach-O, carrying the x86-64 Linux image it was lifted from
+   qjs-lifted: 4034 KiB arm64 Mach-O, carrying the x86-64 Linux image it was lifted from
    $ sqlite3-lifted < demo.sql
 20000|866651338|2477,4954,7431,9908,12385,14862,17339,19816
    $ lua-lifted demo.lua
-Lua 5.4: fib(24)=46368, 3000th prime=27449, 1.23 s
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 1.28 s
    $ qjs-lifted demo.js
-QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 0.909 s 
+QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 0.998 s 
 
 == One CoreMark source, three ways onto XNU (same seed, same checksum)
-   x86-64 Mach-O, kwemu x86 front end    267.6 it/s  seedcrc 0xe9f5
-   x86-64 Linux ELF, lifted by pisco    1012.7 it/s  seedcrc 0xe9f5
-   native arm64 Mach-O (xnu-cc)         2010.1 it/s  seedcrc 0xe9f5
-   emulated x86   ###### 268
-   pisco-lifted   ######################## 1013
-   native arm64   ################################################ 2010
-   lifted vs emulated x86: 3.8x faster; 50% of native arm64
+   x86-64 Mach-O, kwemu x86 front end    197.9 it/s  seedcrc 0xe9f5
+   x86-64 Linux ELF, lifted by pisco     742.1 it/s  seedcrc 0xe9f5
+   native arm64 Mach-O (xnu-cc)         1652.9 it/s  seedcrc 0xe9f5
+   emulated x86   ##### 198
+   pisco-lifted   ##################### 742
+   native arm64   ################################################ 1653
+   lifted vs emulated x86: 3.8x faster; 45% of native arm64
 localhost# 

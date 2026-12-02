@@ -1,0 +1,82 @@
+[wasm_init]
+[cpu_data_init]
+[PE_init_platform]
+[thread_bootstrap]
+[cpu_bootstrap]
+[rtclock_early_init]
+[kernel_startup_bootstrap]
+[timer_call_init]
+[cpu_init]
+[processor_bootstrap]
+[wasm_memory_init]
+[wasm_lock_timeouts]
+[kernel_startup_initialize_upto]
+[PE_create_console]
+[PE_init_printf]
+wasm: 256 MiB of memory, kernel image 3004 KiB
+[PE_init_platform]
+[cpu_timebase_init]
+[PE_init_cpu]
+Darwin Kernel Version 25.4.0: Wed Dec 02 16:28:58 UTC 2026; unkernel:xnu-12377.121.6~1/RELEAS
+E_WASM
+pmap_startup() init/release time: <ptr> microsec
+vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
+VM bootstrap: 73 maps, 128 entries and 16 nodes available
+Maximum number of VM swap files: 100
+vm: "vm_compressor_mode" is 4
+VM bootstrap done: 71 maps, 109 entries and 12 nodes left
+standard timeslicing quantum is <ptr> us
+standard background quantum is 2500 us
+Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
+Long logs support configured: size: <ptr>
+Firehose configured: 16 chunks, 8 io pages
+OSLog stream configured: stream: <ptr> bytes, cache: 2112 bytes
+[trap_telemetry] trap_telemetry_init
+mig_table_max_displ = 90 mach_kobj_count = 384
+Can't read booter memory map.
+vm: creating swapout thread
+vm: creating swapfile creation thread
+vm: creating swapfile GC thread
+lockdown_mode: error getting state from nvram
+lockdown_mode: lockdown mode in nvram is off
+trust cache: no image4/AMFI interface, trust caches disabled
+unable to find chosen/memory-map in the device tree: -1
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+        The Regents of the University of California. All rights reserved.
+
+MAC Framework successfully initialized
+using 1310 buffer headers and 1310 cluster IO buffer headers
+IOResources: not registry member at registerService()
+ktriage_register_subsystem_strings: set subsystem 8 strings
+mbinit: done [64 MB total pool size, (42/21) split]
+New aio workqueue implementation selected
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+waitForSystemMapper
+Backtrace 0x0 0x0 0x0 0x0 0x0 0x0 0x0
+         can't perform kext scan: no kext summaryIOResources: not registry member at register
+Service()
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once.
+ Proceeding.
+ifnet_attach: Waiting for all kernel threads created for interface gif0 to get scheduled at l
+east once.
+ifnet_attach: All kernel threads created for interface gif0 have been scheduled at least once
+. Proceeding.
+skip attaching fsw to lo0 using legacy TX model
+ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at l
+east once.
+ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once
+. Proceeding.
+kwramfs: 214 files from the initrd (<ptr> KiB)
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+kwfb: /dev/fb0, 1024x640 XRGB8888 
+vm: initializing swap
+vm: starting swapout thread
+vm: starting swapfile creation thread
+vm: starting swapfile GC thread
+VM Swap Subsystem is ON
+load_init_program: attempting to load /sbin/launchd
+localhost# TZ='<-03>3' desktop --open about
+desktop: 1024x640, first frame in 1010 ms

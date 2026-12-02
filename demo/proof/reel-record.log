@@ -1,41 +1,45 @@
-[0.67] page loaded
-[0.69] console: Failed to load resource: the server responded with a status of 404 (Not Found)
-[1.39] READY ["kernel + rootfs fetched: 0.28 s","\"Darwin Kernel Version…\": 0.35 s","load_init_program: 0.59 s","zsh prompt: 0.67 s","kwemu JIT (wasm blocks): –","xnu-x86.wasm: 10.85 MiB","rootfs-x86.cpio: 16.68 MiB"]
-[1.52] $ uname -srm
-[2.33] prompt back
-[3.63] $ x86hello
-[4.45] prompt back
-[6.30] $ uhello; arch -x86_64 uhello
-[7.11] prompt back
-[8.39] $ arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch
-[9.20] prompt back
-[10.99] $ arch -x86_64 zsh
-[11.80] prompt back
-[13.10] $ arch; uname -m; echo zsh $ZSH_VERSION; uhello
-[13.91] prompt back
-[15.22] $ bash -c "echo bash \$BASH_VERSION as \$(arch)"
-[16.02] prompt back
-[17.32] $ exit
-[18.13] prompt back
-[19.92] $ threads; arch -x86_64 threads
-[20.73] prompt back
-[22.04] $ tlv | tail -1; arch -x86_64 tlv | tail -1
-[22.84] prompt back
-[24.63] $ sqlite3 < /usr/share/demo/demo.sql; arch -x86_64 sqlite3 < /usr/share/demo/demo.sql
-[27.46] prompt back
-[28.74] $ lua /usr/share/demo/demo.lua; arch -x86_64 lua /usr/share/demo/demo.lua
-[31.17] prompt back
-[32.48] $ qjs /usr/share/demo/demo.js; arch -x86_64 qjs /usr/share/demo/demo.js
-[34.89] prompt back
-[36.21] $ micropython /usr/share/demo/demo.py; arch -x86_64 micropython /usr/share/demo/demo.py
-[37.02] prompt back
-[38.80] $ mixpipe
-[40.42] prompt back
-[41.70] $ sigtest
-[42.92] prompt back
-[44.76] $ race
-[47.60] prompt back
-[49.40] $ neofetch
-[50.62] prompt back
-[58.81] video: 188 frames, 51.5 s
-[58.96] done
+[0.45] page loaded
+[0.46] console: Failed to load resource: the server responded with a status of 404 (Not Found)
+[1.00] READY ["kernel + rootfs fetched: 0.16 s","\"Darwin Kernel Version…\": 0.23 s","load_init_program: 0.44 s","zsh prompt: 0.52 s","kwemu JIT (wasm blocks): –","xnu-x86.wasm: 10.85 MiB","rootfs-x86.cpio: 28.08 MiB"]
+[1.11] $ uname -srm
+[1.92] prompt back
+[3.21] $ x86hello
+[4.02] prompt back
+[5.82] $ uhello; arch -x86_64 uhello
+[6.63] prompt back
+[7.92] $ arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch
+[8.72] prompt back
+[10.50] $ arch -x86_64 zsh
+[11.30] prompt back
+[12.57] $ arch; uname -m; echo zsh $ZSH_VERSION; uhello
+[13.38] prompt back
+[14.65] $ bash -c "echo bash \$BASH_VERSION as \$(arch)"
+[15.46] prompt back
+[16.75] $ exit
+[17.55] prompt back
+[19.36] $ threads; arch -x86_64 threads
+[20.16] prompt back
+[21.44] $ tlv | tail -1; arch -x86_64 tlv | tail -1
+[22.24] prompt back
+[24.07] $ sqlite3 < /usr/share/demo/demo.sql; arch -x86_64 sqlite3 < /usr/share/demo/demo.sql
+[26.90] prompt back
+[28.18] $ lua /usr/share/demo/demo.lua; arch -x86_64 lua /usr/share/demo/demo.lua
+[30.19] prompt back
+[31.47] $ qjs /usr/share/demo/demo.js; arch -x86_64 qjs /usr/share/demo/demo.js
+[33.09] prompt back
+[34.39] $ micropython /usr/share/demo/demo.py; arch -x86_64 micropython /usr/share/demo/demo.py
+[35.20] prompt back
+[37.00] $ hi-lifted
+[37.80] prompt back
+[39.08] $ sqlite3-lifted < /usr/share/demo/demo.sql; qjs-lifted /usr/share/demo/demo.js
+[41.50] prompt back
+[43.28] $ mixpipe
+[44.49] prompt back
+[45.79] $ sigtest
+[47.00] prompt back
+[48.78] $ race
+[51.20] prompt back
+[53.00] $ neofetch
+[53.81] prompt back
+[61.19] video: 202 frames, 55.3 s
+[61.35] done

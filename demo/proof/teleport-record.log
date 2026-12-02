@@ -1,8 +1,8 @@
-[0.59] console: Failed to load resource: the server responded with a status of 404 (Not Found)
-[0.58] page loaded; crossOriginIsolated=true
-[1.10] READY shell at 0.53 s | zsh prompt at 0.51 s
-[1.18] ports: shell at 0.53 s · /opt/ports mounted
-[2.07] teleport
-[11.36] teleport: {"hops":[{"from":"darwin","gz":19535,"md5":"6d10002858e1e5f0a5cd8527d5735b45"},{"from":"linux","gz":20587}]}
-[15.85] video: 47 frames, ffmpeg exit 0 
-[15.93] done
+[0.79] console: Failed to load resource: the server responded with a status of 404 (Not Found)
+[0.78] page loaded; crossOriginIsolated=true
+[1.66] READY shell at 0.90 s | zsh prompt at 0.86 s
+[1.76] ports: shell at 0.90 s · /opt/ports mounted
+[2.67] teleport
+[12.10] teleport: {"hops":[{"from":"darwin","gz":19635,"md5":"3273a51545b3f9cd41e7f2095873b2cf"},{"from":"linux","gz":20572}]}
+[17.32] video: 46 frames, ffmpeg exit 0 
+[17.45] done

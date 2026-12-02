@@ -18,7 +18,7 @@ wasm: 256 MiB of memory, kernel image 3004 KiB
 [cpu_timebase_init]
 [PE_init_cpu]
 Darwin Kernel Version 25.4.0: Wed Dec 02 16:05:58 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_WASM
-pmap_startup() init/release time: <ptr> microsec
+pmap_startup() init/release time: 2760 microsec
 vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
 VM bootstrap: 73 maps, 128 entries and 16 nodes available
 Maximum number of VM swap files: 100
@@ -60,7 +60,7 @@ ifnet_attach: All kernel threads created for interface gif0 have been scheduled 
 skip attaching fsw to lo0 using legacy TX model
 ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at least once.
 ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
-kwramfs: 205 files from the initrd (<ptr> KiB)
+kwramfs: 212 files from the initrd (<ptr> KiB)
 IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
 IOServicePH::systemPowerChange to 0x30
 IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
@@ -111,7 +111,7 @@ float: pi=3.1415926536 sqrt(2)=1.41421356237 exp(1)=2.71828182845905 sin(1)=0.84
 long double 1/3 = 0.33333333333333333334
 static var = 42
 setjmp/longjmp ok
-time: 1796231074
+time: 1796233983
 file roundtrip: written by x86
 errno path ok: No such file or directory
 child pid 15
@@ -149,24 +149,36 @@ x86_64 __thread: main counter 1001 (expect 1001), name "main", zeroed[0] 0, 64-a
    $ arch -x86_64 sqlite3 < demo.sql
 20000|866651338|2477,4954,7431,9908,12385,14862,17339,19816
    $ lua demo.lua; arch -x86_64 lua demo.lua
-Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.33 s
-Lua 5.4: fib(24)=46368, 3000th prime=27449, 1.85 s
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.21 s
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 1.29 s
    $ qjs demo.js; arch -x86_64 qjs demo.js    (QuickJS: JavaScript in Darwin in wasm in JavaScript)
-QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 0.493 s 
-QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 1.331 s 
+QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 0.3 s 
+QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 0.997 s 
    $ micropython demo.py; arch -x86_64 micropython demo.py   (Python, _thread on bsdthreads)
-MicroPython 1.29.0: {"fib16": 987, "big": 976371285, "threads": [[0, 1076], [1, 8262], [2, 8549], [3, 8874]]} re=121 sha256=031f55db7f8d 0.13 
+MicroPython 1.29.0: {"fib16": 987, "big": 976371285, "threads": [[0, 1076], [1, 8262], [2, 8549], [3, 8874]]} re=121 sha256=031f55db7f8d 0.08 
 s 
-MicroPython 1.29.0: {"fib16": 987, "big": 976371285, "threads": [[0, 1076], [1, 8262], [2, 8549], [3, 8874]]} re=121 sha256=031f55db7f8d 0.35 
+MicroPython 1.29.0: {"fib16": 987, "big": 976371285, "threads": [[0, 1076], [1, 8262], [2, 8549], [3, 8874]]} re=121 sha256=031f55db7f8d 0.26 
 s 
 
-== 8. CoreMark, same source, both ISAs (short run; >=10 s runs are in the README)
+== 8. CoreMark, same source, three ways (short run; >=10 s runs are in the README)
    arm64 :
-Iterations/Sec   : 1481.481481
+Iterations/Sec   : 2097.902098
 seedcrc          : 0xe9f5
    x86_64:
-Iterations/Sec   : 191.693291
+Iterations/Sec   : 271.493213
+seedcrc          : 0xe9f5
+   x86-64 Linux ELF, lifted by pisco (pisetta):
+Iterations/Sec   : 1028.277634
 seedcrc          : 0xe9f5
 
-== Done. Try: arch -x86_64 uhello | busybox-x86_64 ls -la / | coremark-x86_64 0 0 0x66 300
+== 9. pisetta: Linux x86-64 ELFs lifted to arm64 Mach-O by pisco (the full show: lifted)
+hello from a lifted x86-64 Linux ELF, argc=1, pid 52
+  uname: Linux 6.0.0-pisetta x86_64
+  version: #1 lifted by pisco, on Darwin 25.4.0
+   $ sqlite3-lifted < demo.sql; lua-lifted demo.lua; qjs-lifted demo.js
+20000|866651338|2477,4954,7431,9908,12385,14862,17339,19816
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.86 s
+QuickJS: fib(18)=2584, 500th prime=3571, top word=thex3, M127=639816141, re=121, 0.824 s 
+
+== Done. Try: lifted | arch -x86_64 uhello | busybox-x86_64 ls -la / | coremark-x86_64 0 0 0x66 300
 localhost# 

@@ -1,24 +1,24 @@
-[    0.023725] kwemu: features fp asimd aes pmull sha1 sha2 crc32 atomics cpuid sha3 sha512 (kwe
+[    0.057495] kwemu: features fp asimd aes pmull sha1 sha2 crc32 atomics cpuid sha3 sha512 (kwe
 mu implements 0xff, enabled 0xff)
-[    0.025605] Memory: 2052048K/2097088K available (0K kernel code, 671K rwdata, 836K rodata, 24
+[    0.059340] Memory: 2052048K/2097088K available (0K kernel code, 671K rwdata, 836K rodata, 24
 K init, 9529K bss, 44416K reserved, 0K cma-reserved)
-[    0.030160] devtmpfs: initialized
-[    0.033005] posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
-[    0.033110] futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
-[    0.033820] NET: Registered PF_NETLINK/PF_ROUTE protocol family
-[    0.036685] usbcore: registered new interface driver usbfs
-[    0.036820] usbcore: registered new interface driver hub
-[    0.036865] usbcore: registered new device driver usb
+[    0.064405] devtmpfs: initialized
+[    0.065830] posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.065910] futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
+[    0.066425] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.070030] usbcore: registered new interface driver usbfs
+[    0.070175] usbcore: registered new interface driver hub
+[    0.070210] usbcore: registered new device driver usb
 md5 ok: 42
 pisetta: lua.elf teleported: snapshot taken on Darwin 25.4.0, pid 4, resumed on Linux 7.3.4+, pi
-d 74 at pc 0x10478a7 (632 KiB of guest state)
+d 73 at pc 0x10478a7 (632 KiB of guest state)
 
 > who[#who + 1] = "Linux"; print("on Linux now:", x, #t, t[1000], where())
 on Linux now:   42      1000    1000000 XNU -> Linux
 > !teleport
 
 pisetta: teleport snapshot of lua.elf: 706132 bytes in /tmp/t.snap (pc 0x10478a7, 154 regions), 
-taken on Linux 7.3.4+, pid 74
+taken on Linux 7.3.4+, pid 73
 base ~ # gzip -9c /tmp/t.snap > /opt/hole/back.gz; echo "back $((6*7))"
 back 42
 base ~ # 
