@@ -441,3 +441,14 @@ bsd/dev/wasm/kern_machdep.c):
 - Activity Monitor: new Kind column from XNU's own `sysctl.proc_cputype` (name2oid + pid). Measured (headless): kernel_task Kernel; launchd/zsh/desktop/Calculator Apple; **Life Intel** (pid 5, parent desktop 3).
 - Perf bug found by measuring: Life ran 7.7 gen/s on *both* arches → not CPU. Stats (DESKTOP_STATS / AK_STATS) showed the app spent 97% in flush/send: the unix socket's default buffer is tiny, writes hit EAGAIN, and the retry waited in poll(POLLOUT, 100 ms) while the desktop slept in usleep. Fix: 1 MB SO_SNDBUF/SO_RCVBUF, desktop waits in poll() on the app fds, retry wait 5 ms. Now: **life (x86_64): 100 generations in 6.12 s (16.3/s)** = its timer cap (60 ms), app 70% idle; tick now 40 ms.
 - sleeptest on XNU/wasm: usleep/poll overshoot ~1–2 ms (1 → 1.95 ms, 10 → 12.0 ms, 30 → 32.2 ms).
+
+## 2026-12-02 16:28 -03 — box replaced around 15:59; work since 15:50 redone; toolchain reinstalled
+- The box was replaced at about 15:59 (uptime 23 min at 16:22) and came back from a snapshot taken around 15:50. Lost:
+  - every commit after 5c7aa86: Doom.app, the Dock icons, the window animations, the wallpaper dither, the 1:1 display, and their journal entries;
+  - the system packages: LLVM 23, gawk, bison, flex; ungoogled-chromium was replaced by Google Chrome 156 at /opt/google/chrome;
+  - wiped folders: `xu/build/` (sysroots, userland, kernel objects), `pisco-src/target`, `demo/tools/node_modules`, and 14 tracked files in xnu-src (`san/coverage/*`, `bsd/man/man5/core.5`, restored from git).
+  - Surviving: demo/kernel/{xnu-x86.wasm, rootfs-x86.cpio}, x86guest/root (the lifted programs), ports-src (doomgeneric, the Freedoom zip).
+- Redone from my notes: the same code as before (Doom port, icons, animations, wallpaper, page keys and CSS). Reinstalled LLVM 23 from apt.llvm.org over https (`llvm.sh` needs lsb_release, and plain http got a 500), plus gawk, bison, flex and make. Ran `npm ci` for the tools. The puppeteer tools now take $CHROME or whichever Chrome exists.
+- Rebuilding xu/build (`build-userland.py` for arm64, then XNU_ARCH=x86_64) in the background.
+- New: `backup.sh` writes git bundles of this repo and xnu-src into the bot's persistent store after each commit, so another restore can't lose commits.
+- Found earlier (before the restore): `gzip -9c F > /tmp/a.gz` failed with `write error: No space left on device`. kwramfs returns ENOSPC when `kalloc_data` fails while doubling a file's buffer. Six pipe runs gave identical gzip digests (pipes looked fine in that run). Testing with `tests/fs.sh` once the build is back.

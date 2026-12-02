@@ -4,7 +4,7 @@
 # Scripted input for the desktop (kwfb events, times in ms after the first frame): scene.py NAME [--open]
 import json, math, sys
 W, H = 1024, 640
-DOCKX = (W - (10 + 7 * 58)) // 2
+DOCKX = (W - (10 + 8 * 58)) // 2   # Finder, Terminal, Activity, Calculator, Life, Doom, Sketch, About
 def dock(i): return DOCKX + 10 + i * 58 + 24, H - 76 + 8 + 24
 ev, t = [], 800
 def mv(x, y, b=0, dt=40):
@@ -14,6 +14,11 @@ def glide(x0, y0, x1, y1, n=12, b=0):
     for i in range(1, n + 1): mv(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, b, 25)
 def key(c):
     global t; t += 60; ev.append({"at": t, "type": 2, "code": c})
+def kd(c, dt=60):
+    global t; t += dt; ev.append({"at": t, "type": 2, "code": c})
+def ku(c, dt=60):
+    global t; t += dt; ev.append({"at": t, "type": 3, "code": c})
+def hold(c, ms): kd(c); ku(c, ms)
 def typ(s):
     for c in s: key(13 if c == '\n' else ord(c))
 def wait(ms):
@@ -21,7 +26,7 @@ def wait(ms):
 def shot(dt=300):
     global t; t += dt; ev.append({"at": t, "shot": True})
 name = sys.argv[1]
-opens = {"tour": "about,activity", "quick": "finder,activity,about", "apps": "activity,calculator,life", "calc": "calculator", "life": "life"}
+opens = {"tour": "about,activity", "quick": "finder,activity,about", "apps": "activity,calculator,life", "calc": "calculator", "life": "life", "doom": "doom", "anim": "about"}
 if "--open" in sys.argv: print(opens.get(name, "about")); sys.exit()
 if name == "tour":
     shot(600)
@@ -40,6 +45,16 @@ if name == "apps":
     wait(2500); shot(0)
     typ("6*7="); shot(900)
     click(*dock(2)); wait(2500); shot(0)
+if name == "doom":
+    wait(3000); shot(0)
+    for _ in range(4): hold(13, 120); wait(700)
+    wait(1500); shot(0)
+    hold(0xE003, 1500); shot(0); hold(0xE010, 200); wait(400); hold(0xE002, 500); hold(0xE003, 1200); shot(0)
+if name == "anim":
+    wait(400); click(*dock(6)); shot(60); shot(60); shot(400)
+    # minimize Sketch (yellow light), then the About window's close (red light)
+    click(330 + 32, 60 + 15); shot(90); shot(90); shot(400)
+    click(30 + 12, 292 + 15); shot(60); shot(400)
 if name == "calc":
     wait(1500); typ("6*7="); shot(1500)
     click(90 + 1 + 12 + 24, 60 + 31 + 82 + 2 * 56 + 24); click(90 + 1 + 12 + 3 * 56 + 24, 60 + 31 + 82 + 3 * 56 + 24); shot(1500)

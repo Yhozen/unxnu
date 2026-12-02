@@ -18,5 +18,8 @@ struct kwfb_poll { uint32_t n, pad; struct kwfb_event ev[KWFB_POLL_MAX]; };
 #define KWFB_K_LEFT 0xE001
 #define KWFB_K_RIGHT 0xE002
 #define KWFB_K_UP 0xE003
+#define KWFB_K_CTRL 0xE010   /* modifiers, sent alone as key down/up (for games) */
+#define KWFB_K_SHIFT 0xE011
+#define KWFB_K_ALT 0xE012
 #define KWFB_K_DOWN 0xE004
 #endif

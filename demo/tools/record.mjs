@@ -13,7 +13,7 @@ for (let i = 0; i < a.length; i++) {
 }
 fs.mkdirSync(out, { recursive: true });
 const t0 = Date.now(); const ts = () => ((Date.now() - t0) / 1000).toFixed(2);
-const browser = await puppeteer.launch({ executablePath: '/opt/ungoogled-chromium/chrome', headless: 'new',
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || ['/opt/ungoogled-chromium/chrome', '/opt/google/chrome/chrome'].find((p) => fs.existsSync(p)), headless: 'new',
   args: ['--no-sandbox', '--window-size=1600,1000', '--js-flags=--experimental-wasm-jspi'], defaultViewport: { width: 1600, height: 1000 } });
 const page = await browser.newPage();
 page.on('console', (m) => console.log(`[${ts()}] console: ${m.text()}`));

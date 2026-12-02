@@ -16,7 +16,7 @@ if (!cmds.length) cmds = ['uname -a', 'echo hello from both kernels | sha256sum'
   "coremark-lifted 0x0 0x0 0x66 1500 | grep -E 'Iterations/Sec|seedcrc'"];
 fs.mkdirSync(out, { recursive: true });
 const t0 = Date.now(), ts = () => ((Date.now() - t0) / 1000).toFixed(2), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await puppeteer.launch({ executablePath: '/opt/ungoogled-chromium/chrome', headless: 'new',
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || ['/opt/ungoogled-chromium/chrome', '/opt/google/chrome/chrome'].find((p) => fs.existsSync(p)), headless: 'new',
   args: ['--no-sandbox', '--window-size=1600,1000'], defaultViewport: { width: 1600, height: 1000 } });
 const page = await browser.newPage();
 page.on('console', (m) => console.log(`[${ts()}] console: ${m.text()}`));

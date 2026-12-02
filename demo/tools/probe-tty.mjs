@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright 2026 Gabriel Perez
 // Checks ^C, ^Z/fg and live resize (SIGWINCH) on the XNU console in headless Chromium.
+import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await puppeteer.launch({ executablePath: '/opt/ungoogled-chromium/chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1500, height: 950 } });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || ['/opt/ungoogled-chromium/chrome', '/opt/google/chrome/chrome'].find((p) => fs.existsSync(p)), headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1500, height: 950 } });
 const page = await browser.newPage();
 await page.goto('http://127.0.0.1:8642/console.html', { waitUntil: 'load' });
 await page.waitForFunction(() => window.__xnu && window.__xnu.ready, { timeout: 60000 });

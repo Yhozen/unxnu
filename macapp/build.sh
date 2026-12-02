@@ -28,7 +28,8 @@ link() {  # link ARCH CC OUT SOURCES...
 	arch=$1 cc=$2 out=$3; shift 3
 	$cc $CFLAGS -o $out "$@" $here/build-lvgl-$arch/font-*.o $here/build-lvgl-$arch/liblvgl.a -lm
 }
-link arm64 $A $R/usr/bin/desktop $here/desktop/desktop.c
+python3 $here/icons/make-icons.py $here/icons/icons.c >/dev/null
+link arm64 $A $R/usr/bin/desktop $here/desktop/desktop.c $here/icons/icons.c
 $A -O2 -I$here -o $R/usr/bin/fbtest $here/fbtest.c
 bundle() {  # bundle NAME ARCHS... → Applications/NAME.app
 	name=$1; shift

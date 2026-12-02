@@ -57,6 +57,7 @@ static unsigned mq_h, mq_t;
 static int32_t ptr_x = 512, ptr_y = 320;
 static int ptr_down;
 static void on_key(unsigned code);
+static void on_keyup(unsigned code);
 static void focus_at(int x, int y);
 
 static void pump_input(void)
@@ -68,6 +69,7 @@ static void pump_input(void)
 			struct kwfb_event *e = &p.ev[i];
 			if (e->type == KWFB_EV_MOUSE && mq_h - mq_t < 1024) mq[mq_h++ % 1024] = *e;
 			else if (e->type == KWFB_EV_KEY_DOWN) on_key(e->code);
+			else if (e->type == KWFB_EV_KEY_UP) on_keyup(e->code);
 		}
 		if (p.n < KWFB_POLL_MAX) return;
 	}
@@ -164,12 +166,17 @@ static void make_wallpaper(void)
 					float t = d < 18 ? (d + 18) / 36 : 1;                 /* a soft edge */
 					uint32_t lc = lerp3(layer[k], lerp3(layer[k], 0x000000, 0.35f), (y - e) / (H * 0.25f));
 					c = lerp3(c, lc, t * t * (3 - 2 * t));
+					if (d > -2 && d < 10) c = lerp3(c, 0xffffff, 0.10f * (1 - (d + 2) / 12) * (0.6f + 0.4f * k / NL));   /* rim light */
 				}
 			}
 			float gx = ((float)x - W * 0.72f) / W, gy = ((float)y - H * 0.22f) / H;  /* a glow */
 			float glow = expf(-(gx * gx + gy * gy) * 9.0f) * 0.35f;
 			c = lerp3(c, 0xffd9c2, glow);
-			px[y * W + x] = c;
+			/* ordered dither (4x4 Bayer, +0/1 level): no banding in the long gradients */
+			static const int8_t bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+			int dv = bayer[(y & 3) * 4 + (x & 3)] > 7 ? 1 : 0;
+			uint32_t r = ((c >> 16) & 255) + dv, g = ((c >> 8) & 255) + dv, bl = (c & 255) + dv;
+			px[y * W + x] = (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (bl > 255 ? 255 : bl);
 		}
 	free(edge);
 	wall_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
@@ -185,8 +192,10 @@ typedef struct win {
 	int x, y, w, h, zoomed, dark;
 	void (*on_open)(struct win *);
 	void (*on_key)(struct win *, unsigned);
+	void (*on_keyup)(struct win *, unsigned);   /* apps only: key releases and modifier keys (games) */
 	void (*on_close)(struct win *);
 	void *ud;
+	int anim;   /* the running open/close/minimize animation, if any */
 } win_t;
 static lv_obj_t *layer, *menu_app, *clock_l, *menus_l[5];
 static win_t *focused;
@@ -223,20 +232,62 @@ static void focus_at(int x, int y)
 }
 
 static void anim_y(void *o, int32_t v) { lv_obj_set_y(o, v); }
+/* window animations: open (grow + fade in from 90%), close (shrink + fade out), minimize (shrink into the Dock).
+ * Each frame sets transform/opa styles on the window; LVGL renders it through a layer only while they are set. */
+enum { AN_OPEN = 1, AN_CLOSE, AN_MIN };
+static void win_anim_step(void *var, int32_t v)   /* v: 0..1024 */
+{
+	win_t *w = var; lv_obj_t *o = w->obj;
+	int32_t t = w->anim == AN_OPEN ? v : 1024 - v;   /* 1024 = fully shown */
+	int32_t ww = lv_obj_get_width(o), hh = lv_obj_get_height(o);
+	lv_obj_set_style_transform_pivot_x(o, ww / 2, 0); lv_obj_set_style_transform_pivot_y(o, hh / 2, 0);
+	if (w->anim == AN_MIN) {
+		int32_t dx = (w->dot ? lv_obj_get_x(lv_obj_get_parent(w->dot)) + lv_obj_get_x(w->dot) : (int32_t)W / 2) - (lv_obj_get_x(o) + ww / 2);
+		int32_t dy = (int32_t)H - 40 - (lv_obj_get_y(o) + hh / 2);
+		lv_obj_set_style_transform_scale(o, 26 + 230 * t / 1024, 0);
+		lv_obj_set_style_translate_x(o, dx * (1024 - t) / 1024, 0); lv_obj_set_style_translate_y(o, dy * (1024 - t) / 1024, 0);
+		lv_obj_set_style_opa(o, (lv_opa_t)(60 + 195 * t / 1024), 0);
+	} else {
+		lv_obj_set_style_transform_scale(o, 230 + 26 * t / 1024, 0);
+		lv_obj_set_style_opa(o, (lv_opa_t)(255 * t / 1024), 0);
+	}
+}
+static void win_anim_clear(lv_obj_t *o)
+{
+	lv_obj_set_style_transform_scale(o, 256, 0); lv_obj_set_style_opa(o, LV_OPA_COVER, 0);
+	lv_obj_set_style_translate_x(o, 0, 0); lv_obj_set_style_translate_y(o, 0, 0);
+}
+static void win_anim_done(lv_anim_t *a)
+{
+	win_t *w = a->var; int kind = w->anim; w->anim = 0;
+	void (*done)(win_t *) = (void (*)(win_t *))lv_anim_get_user_data(a);
+	if (kind != AN_OPEN) lv_obj_add_flag(w->obj, LV_OBJ_FLAG_HIDDEN);
+	win_anim_clear(w->obj);
+	if (done) done(w);
+}
+static void win_anim(win_t *w, int kind, uint32_t ms, void (*done)(win_t *))
+{
+	if (w->anim) lv_anim_delete(w, win_anim_step);
+	w->anim = kind;
+	lv_anim_t a; lv_anim_init(&a);
+	lv_anim_set_var(&a, w); lv_anim_set_exec_cb(&a, win_anim_step);
+	lv_anim_set_values(&a, 0, 1024); lv_anim_set_duration(&a, ms);
+	lv_anim_set_path_cb(&a, kind == AN_OPEN ? lv_anim_path_ease_out : lv_anim_path_ease_in);
+	lv_anim_set_user_data(&a, (void *)done); lv_anim_set_completed_cb(&a, win_anim_done);
+	win_anim_step(w, 0);
+	lv_anim_start(&a);
+}
 
 static void win_open(win_t *w)
 {
-	int was_hidden = lv_obj_has_flag(w->obj, LV_OBJ_FLAG_HIDDEN);
+	int was_hidden = lv_obj_has_flag(w->obj, LV_OBJ_FLAG_HIDDEN) || w->anim == AN_CLOSE || w->anim == AN_MIN;
 	lv_obj_remove_flag(w->obj, LV_OBJ_FLAG_HIDDEN);
 	if (w->dot) lv_obj_remove_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
 	set_focus(w);
 	if (was_hidden) {
-		lv_anim_t a; lv_anim_init(&a);
-		lv_anim_set_var(&a, w->obj); lv_anim_set_exec_cb(&a, anim_y);
-		lv_anim_set_values(&a, w->y + 40, w->y); lv_anim_set_duration(&a, 220);
-		lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-		lv_anim_start(&a);
-		if (w->on_open) w->on_open(w);
+		int reopen = w->anim == AN_CLOSE || w->anim == AN_MIN;
+		win_anim(w, AN_OPEN, 200, NULL);
+		if (!reopen && w->on_open) w->on_open(w);
 	}
 }
 
@@ -244,9 +295,10 @@ static void close_cb(lv_event_t *e)
 {
 	win_t *w = lv_event_get_user_data(e);
 	if (w->on_close) { w->on_close(w); return; }
-	lv_obj_add_flag(w->obj, LV_OBJ_FLAG_HIDDEN); if (w->dot) lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN); set_focus(NULL);
+	if (w->dot) lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
+	set_focus(NULL); win_anim(w, AN_CLOSE, 160, NULL);
 }
-static void min_cb(lv_event_t *e) { win_t *w = lv_event_get_user_data(e); lv_obj_add_flag(w->obj, LV_OBJ_FLAG_HIDDEN); set_focus(NULL); }
+static void min_cb(lv_event_t *e) { win_t *w = lv_event_get_user_data(e); set_focus(NULL); win_anim(w, AN_MIN, 300, NULL); }
 static void zoom_cb(lv_event_t *e)
 {
 	win_t *w = lv_event_get_user_data(e);
@@ -658,7 +710,7 @@ typedef struct client {
 	struct client *next;
 } client_t;
 typedef struct app_entry { const char *name, *bundle; client_t *c; lv_obj_t *dot; } app_entry_t;
-static app_entry_t apps[] = { { "Calculator", "/Applications/Calculator.app", 0, 0 }, { "Life", "/Applications/Life.app", 0, 0 } };
+static app_entry_t apps[] = { { "Calculator", "/Applications/Calculator.app", 0, 0 }, { "Life", "/Applications/Life.app", 0, 0 }, { "Doom", "/Applications/Doom.app", 0, 0 } };
 static client_t *clients;
 static int cascade;
 
@@ -683,6 +735,12 @@ static void client_key(win_t *w, unsigned code)
 	struct kwfb_event ev = { KWFB_EV_KEY_DOWN, (uint16_t)code, 0, 0, 0 };
 	ws_send(c, WS_EVENT, &ev, sizeof ev);
 }
+static void client_keyup(win_t *w, unsigned code)
+{
+	client_t *c = w->ud;
+	struct kwfb_event ev = { KWFB_EV_KEY_UP, (uint16_t)code, 0, 0, 0 };
+	ws_send(c, WS_EVENT, &ev, sizeof ev);
+}
 static void client_close(win_t *w) { client_t *c = w->ud; ws_send(c, WS_QUIT, NULL, 0); }
 
 static void client_window(client_t *c, const struct ws_hello *he)
@@ -695,9 +753,10 @@ static void client_window(client_t *c, const struct ws_hello *he)
 	char *title = strndup(he->title, sizeof he->title);
 	int x = 90 + (cascade % 5) * 36, y = 60 + (cascade % 5) * 28; cascade++;
 	if (c->app && !strcmp(c->app->name, "Life")) { x = 420; y = 70; }
+	if (c->w >= 600) { x = (W - c->w - 2) / 2; y = 34; }
 	win_t *w = window(title, x, y, c->w + 2, c->h + 31, (he->flags & WS_DARK) ? 1 : 0);
 	w->dark = 2;   /* fixed size */
-	w->ud = c; w->on_key = client_key; w->on_close = client_close;
+	w->ud = c; w->on_key = client_key; w->on_keyup = client_keyup; w->on_close = client_close;
 	w->dot = c->app ? c->app->dot : NULL;
 	c->img = lv_image_create(w->body);
 	lv_image_set_src(c->img, &c->dsc);
@@ -711,6 +770,8 @@ static void client_window(client_t *c, const struct ws_hello *he)
 	win_open(w);
 }
 
+static void client_win_free(win_t *w) { lv_obj_delete(w->obj); free(w->ud); free(w); }
+static void client_closing(win_t *w) { (void)w; }
 static void client_gone(client_t *c)
 {
 	if (c->win) {
@@ -718,8 +779,9 @@ static void client_gone(client_t *c)
 		if (focused == w) set_focus(NULL);
 		if (w->dot) lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
 		for (int i = 0; i < nwins; i++) if (wins[i] == w) { wins[i] = wins[--nwins]; break; }
-		lv_obj_delete(w->obj);
-		free(w);
+		/* fade the window out; its pixels (the image source) live until the animation is done */
+		w->ud = c->px; c->px = NULL; w->on_key = NULL; w->on_keyup = NULL; w->on_close = client_closing;
+		win_anim(w, AN_CLOSE, 180, client_win_free);
 	}
 	if (c->app) c->app->c = NULL;
 	close(c->fd); free(c->px); free(c->buf);
@@ -842,15 +904,17 @@ static void dock_app_cb(lv_event_t *e)
 	bounce(lv_event_get_current_target(e));
 	app_launch(app, app->bundle);
 }
-static lv_obj_t *dock_icon(lv_obj_t *dock, int i, uint32_t c1, uint32_t c2, const char *glyph, const lv_font_t *f, uint32_t gc, win_t *w)
+extern const uint32_t icon_finder[], icon_terminal[], icon_activity[], icon_calculator[], icon_life[], icon_doom[], icon_sketch[], icon_about[];
+static lv_image_dsc_t icon_dsc[8];
+static lv_obj_t *dock_icon(lv_obj_t *dock, int i, const uint32_t *px, win_t *w)
 {
-	lv_obj_t *ic = box(dock, 10 + i * 58, 8, 48, 48, c1, LV_OPA_COVER, 12);
-	lv_obj_set_style_bg_grad_color(ic, C(c2), 0); lv_obj_set_style_bg_grad_dir(ic, LV_GRAD_DIR_VER, 0);
-	lv_obj_set_style_shadow_width(ic, 8, 0); lv_obj_set_style_shadow_opa(ic, LV_OPA_20, 0); lv_obj_set_style_shadow_offset_y(ic, 2, 0);
+	lv_image_dsc_t *d = &icon_dsc[i];
+	d->header.magic = LV_IMAGE_HEADER_MAGIC; d->header.cf = LV_COLOR_FORMAT_ARGB8888;
+	d->header.w = 48; d->header.h = 48; d->header.stride = 48 * 4; d->data_size = 48 * 48 * 4; d->data = (const uint8_t *)px;
+	lv_obj_t *ic = lv_image_create(dock);
+	lv_image_set_src(ic, d); lv_obj_set_pos(ic, 10 + i * 58, 8);
 	lv_obj_add_flag(ic, LV_OBJ_FLAG_CLICKABLE);
-	lv_obj_set_style_image_recolor_opa(ic, 0, 0);
-	lv_obj_set_style_bg_color(ic, lv_color_darken(C(c1), 40), LV_STATE_PRESSED);
-	lv_obj_t *g = text(ic, glyph, f, gc); lv_obj_center(g);
+	lv_obj_set_style_image_recolor(ic, C(0x000000), LV_STATE_PRESSED); lv_obj_set_style_image_recolor_opa(ic, 70, LV_STATE_PRESSED);
 	lv_obj_t *dot = box(dock, 10 + i * 58 + 22, 60, 4, 4, 0xffffff, LV_OPA_80, 2);
 	lv_obj_add_flag(dot, LV_OBJ_FLAG_HIDDEN);
 	if (w) { lv_obj_add_event_cb(ic, dock_cb, LV_EVENT_CLICKED, w); w->dot = dot; }
@@ -876,8 +940,13 @@ static void make_cursor(lv_indev_t *in)
 	lv_indev_set_cursor(in, img);
 }
 
+static void on_keyup(unsigned code)
+{
+	if (focused && focused->on_keyup && !lv_obj_has_flag(focused->obj, LV_OBJ_FLAG_HIDDEN)) focused->on_keyup(focused, code);
+}
 static void on_key(unsigned code)
 {
+	if (code >= 0xE010 && !(focused && focused->on_keyup)) return;   /* bare modifiers: only apps want them */
 	if (focused && focused->on_key && !lv_obj_has_flag(focused->obj, LV_OBJ_FLAG_HIDDEN)) focused->on_key(focused, code);
 }
 
@@ -926,25 +995,27 @@ int main(int argc, char **argv)
 	lv_timer_create(clock_tick, 1000, NULL); clock_tick(NULL);
 
 	/* windows */
-	win_t *about = window("About This Mac", 36, 292, 460, 260, 0); about_build(about);
+	win_t *about = window("About This Mac", 30, 292, 530, 260, 0); about_build(about);
 	win_t *am = window("Activity Monitor", 470, 80, 520, 380, 0); am_build(am);
 	win_t *fi = window("Finder", 120, 110, 560, 330, 0); fi_build(fi);
 	win_t *term = window("Terminal", 230, 160, TCOLS * 8 + 20, TROWS * 17 + 30 + 18, 1); term_build(term);
 	win_t *sk = window("Sketch", 330, 60, 420, 330, 0); sk_build(sk);
 
 	/* dock */
-	int nd = 7, dw = 10 + nd * 58;
+	int nd = 8, dw = 10 + nd * 58;
 	lv_obj_t *dock = box(scr, (W - dw) / 2, H - 76, dw, 68, 0xffffff, 70, 20);
 	lv_obj_set_style_border_width(dock, 1, 0); lv_obj_set_style_border_color(dock, C(0xffffff), 0); lv_obj_set_style_border_opa(dock, 90, 0);
-	dock_icon(dock, 0, 0x5ac8fa, 0x1e6fd9, LV_SYMBOL_DIRECTORY, F28, 0xffffff, fi);
-	dock_icon(dock, 1, 0x3a3a3c, 0x111113, ">_", F20, 0x34c759, term);
-	dock_icon(dock, 2, 0x2c2c2e, 0x0a0a0c, LV_SYMBOL_LIST, F28, 0x34c759, am);
-	apps[0].dot = dock_icon(dock, 3, 0xffb340, 0xff8a00, "=", F28, 0xffffff, NULL);
+	dock_icon(dock, 0, icon_finder, fi);
+	dock_icon(dock, 1, icon_terminal, term);
+	dock_icon(dock, 2, icon_activity, am);
+	apps[0].dot = dock_icon(dock, 3, icon_calculator, NULL);
 	lv_obj_add_event_cb(lv_obj_get_child(dock, -2), dock_app_cb, LV_EVENT_CLICKED, &apps[0]);
-	apps[1].dot = dock_icon(dock, 4, 0x34c759, 0x0f6b38, LV_SYMBOL_SHUFFLE, F28, 0xffffff, NULL);
+	apps[1].dot = dock_icon(dock, 4, icon_life, NULL);
 	lv_obj_add_event_cb(lv_obj_get_child(dock, -2), dock_app_cb, LV_EVENT_CLICKED, &apps[1]);
-	dock_icon(dock, 5, 0xa78bfa, 0x6d28d9, LV_SYMBOL_EDIT, F28, 0xffffff, sk);
-	dock_icon(dock, 6, 0xd1d1d6, 0x8e8e93, "i", F28, 0xffffff, about);
+	apps[2].dot = dock_icon(dock, 5, icon_doom, NULL);
+	lv_obj_add_event_cb(lv_obj_get_child(dock, -2), dock_app_cb, LV_EVENT_CLICKED, &apps[2]);
+	dock_icon(dock, 6, icon_sketch, sk);
+	dock_icon(dock, 7, icon_about, about);
 
 	for (int i = 1; i < argc; i++)
 		if (!strcmp(argv[i], "--open") && i + 1 < argc) {
@@ -952,6 +1023,7 @@ int main(int argc, char **argv)
 			for (char *tok = strtok(list, ","); tok; tok = strtok(NULL, ",")) {
 				if (!strcmp(tok, "calculator") || !strcmp(tok, "calc")) { app_launch(&apps[0], apps[0].bundle); continue; }
 				if (!strcmp(tok, "life")) { app_launch(&apps[1], apps[1].bundle); continue; }
+				if (!strcmp(tok, "doom")) { app_launch(&apps[2], apps[2].bundle); continue; }
 				win_t *w = !strcmp(tok, "about") ? about : !strcmp(tok, "activity") ? am :
 				    !strcmp(tok, "finder") ? fi : !strcmp(tok, "terminal") ? term : !strcmp(tok, "sketch") ? sk : NULL;
 				if (w) win_open(w);

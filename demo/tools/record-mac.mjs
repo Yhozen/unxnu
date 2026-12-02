@@ -14,7 +14,7 @@ const out = path.resolve(arg('--out', path.join(here, '..', 'proof'))), tag = ar
 const url = arg('--url', 'http://127.0.0.1:8642/'), [VW, VH] = arg('--size', '1440x900').split('x').map(Number);
 fs.mkdirSync(out, { recursive: true });
 const t0 = Date.now(), ts = () => ((Date.now() - t0) / 1000).toFixed(2).padStart(6), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await puppeteer.launch({ executablePath: '/opt/ungoogled-chromium/chrome', headless: 'new',
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || ['/opt/ungoogled-chromium/chrome', '/opt/google/chrome/chrome'].find((p) => fs.existsSync(p)), headless: 'new',
   args: ['--no-sandbox', `--window-size=${VW},${VH}`], defaultViewport: { width: VW, height: VH } });
 const page = await browser.newPage();
 page.on('console', (m) => console.log(`[${ts()}] console: ${m.text()}`));
