@@ -21,6 +21,8 @@ h "4. musl libc for x86_64-darwin: stdio, malloc, long double (x87), fork"
 hello-musl
 h "5. Signals delivered to x86 code (handlers, siglongjmp, SIGCHLD, EINTR)"
 sigtest
+h "5b. pthreads (new): 4 workers, mutex, condvar barrier, keys, join, detach; both ISAs"
+threads | tail -1; arch -x86_64 threads | tail -1
 h "6. Mixed-architecture pipeline: x86_64 busybox | arm64 busybox | x86_64 busybox"
 n "   \$ busybox-x86_64 seq 1 20000 | /bin/busybox grep 7 | busybox-x86_64 sha256sum"
 busybox-x86_64 seq 1 20000 | /bin/busybox grep 7 | busybox-x86_64 sha256sum

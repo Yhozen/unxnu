@@ -21,7 +21,21 @@ What is new here, on top of LakoMoor/xnu-unkernel:
    - Uses `kw_host_jit_*` and the exported table.
    - Each JIT'd function is installed behind an fpcast adapter.
    - CoreMark runs 2.2× faster on arm64 and 1.3× faster on x86-64.
-4. **Linux and Darwin side by side in one tab, with a wormhole.**
+4. **Universal zsh, bash and busybox, with sticky architecture like Rosetta.**
+   - `/bin/zsh`, `/bin/bash` and `/bin/busybox` are fat binaries (arm64 + x86-64).
+   - Open-source XNU's `fatfile_getbestarch()` ignores its `affinity` argument, because that part of Rosetta is closed.
+     Under `__wasm__`, exec now sets `P_AFFINITY` for x86-64 images and the fat loader honours it.
+   - After `arch -x86_64 zsh`, every universal child (`uname`, `arch`, `bash`, scripts) runs its x86-64 slice
+     until `arch -arm64`, as on an Apple-silicon Mac.
+5. **pthreads on XNU/wasm, for both ISAs.**
+   - musl-darwin had no threads at all. It now uses libpthread's kernel half (`bsdthread_register/create/terminate`).
+   - Threads created by an x86-64 thread start in x86-64.
+   - `threads` runs 4 workers with a mutex, a condvar barrier, keys, join and detach.
+6. **A real terminal.**
+   - The shell now gets a controlling tty, so ^C, ^Z/fg and job control work.
+   - The page's terminal size reaches XNU's console tty in band, followed by SIGWINCH, so long lines no longer garble.
+   - The arm64 busybox `awk` crash is fixed: clang hoisted a `const` global (`-DBB_GLOBAL_CONST=`).
+7. **Linux and Darwin side by side in one tab, with a wormhole.**
    - The left pane is upstream unkernel Linux 7.3 (npm package). The right pane is XNU.
    - Type once and the command runs on both kernels.
    - The *wormhole* carries gzip+base64 text out of one kernel's pipe, across the page, and into the
@@ -49,7 +63,8 @@ cd tools && node record.mjs --tour --video --tag tour
 node record-duo.mjs --video
 ```
 
-Guest commands to try: `tour`, `x86hello`, `uhello`, `arch -x86_64 uhello`, `arch; arch -x86_64 arch`,
+Guest commands to try: `tour`, `arch -x86_64 zsh` (then `arch`, `uname -m`, `bash`, `exit`), `threads`,
+`arch -x86_64 threads`, `winch` (resize the window while it runs), `x86hello`, `uhello`, `arch -x86_64 uhello`, `arch; arch -x86_64 arch`,
 `sigtest`, `busybox-x86_64 sha256sum /bin/zsh`, `mixpipe` (a pipeline that alternates arm64 and x86-64
 stages), `race` (CoreMark on both ISAs), and `neofetch`.
 
@@ -70,6 +85,8 @@ Steps:
   - The compiler-rt builtins go into it via `zig cc -target x86_64-macos.11.0`.
   - busybox-x86_64 is LakoMoor's config with `CONFIG_SHA*_HWACCEL` off, built with `xnu-cc-x86_64`.
   - These two steps are done by hand; they are not scripted yet.
+- `xu/scripts/build-userland.py` builds zsh, bash, busybox and ncurses; with `XNU_ARCH=x86_64` it builds the x86-64
+  set in `build/guest-ports-x86_64`, and `x86guest/universal/build.sh` lipos the two sets together.
 - `./rebuild.sh` (or `SKIP_KERNEL=1 ./rebuild.sh`) runs, in order:
   1. the kernel (with Yhozen kwemu, `--export-table`);
   2. the x86guest programs;
@@ -97,6 +114,8 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | CoreMark arm64 (no JIT / JIT) | 941.7 / **2103.3** it/s, "Correct operation validated" |
 | CoreMark x86-64 (no JIT / JIT) | 168.7 / **214.9** it/s, validated; CRCs identical to arm64 |
 | JIT during CoreMark | 104 compiles, 480 KiB code, 55 ms compiling, 0 failures |
+| `arch -x86_64 zsh` start | 0.09–0.28 s (headless, JIT) |
+| `threads` (4×20000 mutex ops + barrier) | arm64 0.05 s, x86-64 0.35 s, counter 80000/80000 |
 | tour | 11.5 s interpreter, 3.6 s JIT headless, about 4 s in Chromium |
 
 The CoreMark numbers are not official scores (EEMBC acceptable-use agreement). They come from runs of 10 s or more under emulation.
@@ -124,16 +143,19 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 
 ## What does not work (honest list)
 - x86-64 only covers **static** Mach-O. There is no dyld, no `LC_MAIN` dynamic binary and no x86 commpage.
-- There are no x86 threads: `bsdthread_create` would create arm64 threads. `__thread`/TLV is also unsupported.
+- `__thread`/TLV is unsupported.
+- pthreads:
+  - There are no scheduling policies (`pthread_attr_setschedpolicy` is accepted and ignored).
+  - `pthread_kill` only works on the calling thread.
+  - Workqueues and GCD are not wired up.
+  - There is one CPU, so threads interleave rather than run in parallel.
+  - The shells and busybox were linked before threads existed and don't use them.
 - The x86 signal mcontext is arm64-shaped: GPRs are packed into the x0–x15 slots. x87 state is not saved across signals.
 - Syscalls that return EJUSTRETURN leave `rax` equal to `rdi`.
 - If posix_spawn rejects a CPU preference, it returns 0 instead of EBADARCH. `arch` works around this.
-- The console tty has no `TIOCSWINSZ`, so zsh assumes 80 columns and long lines wrap and garble.
-  `clear` does not exist in the guest.
+- `clear` does not exist in the guest.
+- The terminal size comes from the page (`ESC ] kw;R;C BEL`). The headless runner doesn't send it, so headless stays at 80×24.
 - Darwin's busybox `uname -a` prints "GNU/Linux" as the OS field, because it is a busybox compile-time string.
-- arm64 busybox `awk` sometimes crashes (corpse). This also happens on LakoMoor's v0.1.1 release; it is
-  upstream and timing-dependent. x86-64 awk works.
-- The arm64 sysroot has not been rebuilt with the `sigsetjmp_tail` fix, so arm64 busybox and zsh still carry the latent bug.
 - The duo page uses the npm package's *prebuilt* Linux. The two kernels share no memory or devices. The
   wormhole is the page relaying terminal text.
 
