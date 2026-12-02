@@ -1,11 +1,41 @@
-# XNU in a tab: Darwin on unkernel, arm64 and x86-64, next to Linux
+# XNU in a tab: a Mac-style desktop on Apple's open-source kernel, in WebAssembly
 
 Apple's open-source XNU kernel (xnu-12377.121.6, the same tag as xnulinux) is compiled to one wasm64
 module and runs on **kwemu**, the user-mode CPU emulator from unkernel. It uses Gabriel's
 `Yhozen/unkernel` branch `x64-memory-operands`, which provides the arm64 front end, the **x86-64 front
-end** and the **JIT tier**. It boots `launchd` → zsh in about 0.3 s headless and about 0.7 s in Chromium.
+end** and the **JIT tier**. It boots `launchd` → zsh in about 0.3 s headless and about 0.65 s in Chromium.
 
-**The headline: a running process teleports between Apple's kernel and Linux, in one browser tab.** On the duo
+**The headline: open the page and a Mac-style desktop is running on XNU about 2 s later, and every pixel of it comes
+from Mach-O processes on that kernel.** (`demo/web/index.html`; recorded in `demo/proof/desktop.mp4`.)
+
+1. XNU gets a display, in the way xnulinux gives XNU a Linux framebuffer: **`/dev/fb0`** (`kwfb`, a new BSD
+   device in XNU's wasm machine layer). Its framebuffer is wired kernel memory, so the page reads the pixels straight
+   out of the wasm module's memory and writes mouse and key events into a ring next to them.
+2. **`desktop`** is one native **arm64 Mach-O** built from source with LVGL (MIT) and musl. It draws a menu bar with
+   XNU's clock, a Dock and windows with traffic lights that you can drag, focus, zoom and close. It is also a small
+   **window server**:
+   - Apps are separate processes, launched from `/Applications/NAME.app/Contents/MacOS/NAME`. Each one draws its own
+     window with LVGL and sends the changed rectangles over a socketpair; the desktop composites them and sends
+     back the input.
+   - **Calculator.app** is a universal binary (arm64 + x86-64) and runs arm64.
+   - **Life.app** is universal too, but its Info.plist puts x86_64 first, so it runs as an **Intel app** on kwemu's
+     x86-64 front end, through `arch -x86_64`, like a Rosetta app.
+3. Everything in the windows is read from the running kernel:
+   - **About This Mac** comes from `sysctl` (`kern.ostype`, `kern.osrelease`, `kern.version`, `hw.machine` = `wasm`,
+     `hw.memsize`).
+   - **Activity Monitor** lists XNU's processes (`KERN_PROC_ALL`) with a **Kind** column (Apple or Intel) taken from
+     XNU's own `sysctl.proc_cputype`, plus a memory chart.
+   - **Finder** browses the real root file system, and clicking a `.app` launches it.
+   - **Terminal** is a real `/bin/zsh` that the desktop forks on a pty.
+   - **Sketch** is a drawing canvas.
+4. The page is in unkernel.dev's style: its MIT CSS tokens, glass and Dock pill, adapted with attribution. The boot
+   log streams over the display until the desktop's first frame. Demos are one click: Desktop, Console (XNU's serial
+   console with zsh), pisetta, and Teleport.
+
+No Apple framework, binary, dyld or kernelcache is involved. The desktop and apps are about 1,700 lines of C on top
+of LVGL and the musl darwin port.
+
+**Also in this tree: a running process teleports between Apple's kernel and Linux, in one browser tab.** On the duo
 page (`duo.html`, button **teleport a running Lua ⇄**), the flow is:
 
 1. A Lua interpreter that was compiled as an **x86-64 Linux ELF** and lifted to C by **pisco** runs on **XNU** and
@@ -121,6 +151,33 @@ What is new here, on top of LakoMoor/xnu-unkernel:
    - The duo page moves snapshots XNU → page through the terminal (gzip + md5 + base64, muted on screen), page ⇄
      Linux through a live `MemoryFs` mount (`/opt/hole`), and page → XNU by pasting into `cat`.
 
+12. **A display for XNU: `/dev/fb0` (kwfb), xnulinux-style.**
+   - `xu/xnu-src/bsd/dev/wasm/kwfb.c` and `bsd/sys/kwfb.h` (xnu-src commit e267e77) add a BSD character device that
+     `bsd_init` creates right after devfs mounts. It holds a wired 1024×640 XRGB8888 framebuffer. On the wasm machine a
+     kernel address is a linear-memory address, so the host reads pixels straight from `WebAssembly.Memory`.
+   - XNU refuses to mmap character devices, and a user VA here is not a linear offset. So a program draws in its own
+     memory and calls `ioctl(KWFB_PRESENT, rect)`, which copies the rows in, one copyin each, and bumps a sequence
+     number. `KWFB_POLL` hands out input events that the host writes into a 256-entry ring in the same header, and
+     `KWFB_INFO` reports the size.
+   - The kernel announces the buffer with a console OSC (`ESC ] kwfb;ADDR;W;H BEL`). XNU's printf hides numbers that look
+     like kernel pointers ("<ptr>"), so the line is formatted with snprintf first.
+   - Host side: `demo/web/worker.mjs` polls the sequence number every 16 ms and posts RGBA frames to the page.
+     `demo/tools/fb-node.mjs` is the headless equivalent: it writes PNGs straight from XNU's memory and replays input
+     scripts. `macapp/fbtest` (an arm64 test pattern) presents **436 full frames/s**.
+13. **The desktop (`macapp/desktop/desktop.c`, MIT), with LVGL v9.3 in DIRECT mode on a full-frame buffer.**
+   - The wallpaper is computed at start: soft dusk waves.
+   - Fonts are Inter and JetBrains Mono (OFL), converted with lv_font_conv.
+   - The arrow cursor is drawn into the framebuffer itself, so the page hides the browser's cursor over the display.
+14. **A window server with separate app processes (`macapp/ws.h`, `macapp/appkit.c`, `macapp/apps/`).**
+   - The protocol is HELLO (size, title), DAMAGE (rect + pixels) and EVENT/QUIT the other way, over a socketpair on
+     fd 3.
+   - `Info.plist` `LSArchitecturePriority` picks the slice: x86_64 first runs the app through `/bin/arch -x86_64`,
+     which uses posix_spawn binprefs.
+   - Bug found by measuring: Life ran at 7.7 generations/s on *both* arches, so the CPU was not the limit. The stats
+     showed 97% of the app's time in write(), because the unix socket's default buffer is small and the retry waited
+     100 ms. With 1 MB buffers and the desktop waiting in poll() on the app sockets, it runs at 16.3/s, its timer's
+     cap, and the app is 70% idle.
+
 Everything in the guest is built from source: XNU (APSL), musl, busybox, zsh, bash, SQLite, Lua, CoreMark and the
 demo programs, plus QuickJS, MicroPython and the pisetta programs. No macOS installer, IPSW, dyld shared cache, kernelcache or Apple binary was downloaded or used.
 
@@ -129,9 +186,9 @@ demo programs, plus QuickJS, MicroPython and the pisetta programs. No macOS inst
 ```sh
 cd /workspace/xnu-unkernel/demo
 node serve.mjs 8642 &                  # 127.0.0.1:8642, sends COOP/COEP (crossOriginIsolated)
-#   http://127.0.0.1:8642/             XNU page: terminal, boot timeline, JIT stats, buttons
-#   http://127.0.0.1:8642/?tour        runs the guided tour   (?jit=0 interpreter only, ?cmd=... autorun)
-#   http://127.0.0.1:8642/?cmd=lifted  the pisetta showcase (also the purple button)
+#   http://127.0.0.1:8642/             the desktop: boots XNU, starts `desktop --open about,life` (?open=..., ?auto=0, ?jit=0)
+#                                      click and type into the display; Console (top bar) is XNU's serial console
+#   http://127.0.0.1:8642/console.html the terminal page: boot timeline, JIT stats, buttons (?tour, ?cmd=lifted, ...)
 #   http://127.0.0.1:8642/duo.html     Linux | Darwin side by side: TELEPORT ⇄, pisetta ×2, wormhole ⇄, sqlite db ⇄, ×3s
 
 # headless (Node 22+, JSPI):
@@ -139,12 +196,16 @@ node --experimental-wasm-jspi headless.mjs -k kernel/xnu-x86.wasm -i kernel/root
      -c 'uname -srm' -c 'arch -x86_64 uhello' -c sigtest -c lifted    # --nojit, --timeout s
 
 # recorded proof (headless Chromium 156 via puppeteer-core):
-cd tools && node record.mjs --tour --video --tag tour
+cd tools && node record-mac.mjs --video         # the desktop tour → proof/desktop.mp4 + desktop-NN-*.png (about 50 s)
+node fb-node.mjs --run "desktop --open about,life" --every 2000 --max 10 --out /tmp/fb   # headless, PNGs from XNU memory
+../../macapp/try.sh apps /tmp/apps 14              # rebuild macapp, repack rootfs, run a scripted scene headless
+node record.mjs --tour --video --tag tour
 node record-duo.mjs --video
 ./make-proof.sh                        # re-records everything in demo/proof (about 2 min)
 ```
 
-Guest commands to try: `lifted` (pisetta), `hi-lifted`, `sqlite3-lifted < /usr/share/demo/demo.sql`,
+Guest commands to try (console): `desktop --open about,activity,finder,terminal,sketch,calculator,life`, `fbtest 300`,
+`sleeptest`, `lifted` (pisetta), `hi-lifted`, `sqlite3-lifted < /usr/share/demo/demo.sql`,
 `qjs-lifted -e 'console.log(2n**64n)'`, `coremark-lifted 0 0 0x66 2000`, `tour`, `qjs /usr/share/demo/demo.js`,
 `arch -x86_64 micropython /usr/share/demo/demo.py`, `tlv`, `arch -x86_64 zsh` (then `arch`, `uname -m`, `bash`, `exit`), `threads`,
 `arch -x86_64 threads`, `sqlite3 < /usr/share/demo/demo.sql`, `arch -x86_64 lua /usr/share/demo/demo.lua`, `winch` (resize the window while it runs), `x86hello`, `uhello`, `arch -x86_64 uhello`, `arch; arch -x86_64 arch`,
@@ -178,7 +239,9 @@ Steps:
   5. QuickJS + MicroPython are in the same script;
   6. pisetta (`pisetta/programs.sh`, when `pisco-src/target/release/lifter` exists: `git clone /workspace/ps5web/pisco
      pisco-src && cargo build --release --manifest-path pisco-src/crates/lifter/Cargo.toml`; `SKIP_PISETTA=1` skips; about 3 min);
-  7. `rootfs.py --extra x86guest/root`.
+  7. macapp (`macapp/build.sh`: LVGL from `ports-src/lvgl-9.3`, cloned from github.com/lvgl/lvgl `release/v9.3`, built
+     once per arch; the desktop, Calculator.app and Life.app; about 13 s cold; `SKIP_MACAPP=1` skips);
+  8. `rootfs.py --extra x86guest/root --extra macapp/root`.
 
   It writes `demo/kernel/xnu-x86.wasm` and `demo/kernel/rootfs-x86.cpio`.
 - For the Linux pane, unpack `npm pack unkernel@0.3.0-261130-3ef745b` into `linux-side/` (it is not committed).
@@ -189,8 +252,15 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 
 | What | Number |
 |---|---|
-| xnu-x86.wasm | 11.38 MB (3.41 MB gzip -9) |
-| rootfs-x86.cpio (universal shells, 4 ports, 5 lifted programs) | 29.39 MB (13.70 MB gzip -9) |
+| xnu-x86.wasm (with kwfb) | 11.38 MB (3.41 MB gzip -9) |
+| rootfs-x86.cpio (universal shells, 4 ports, 5 lifted programs, the desktop and 2 apps) | 33.31 MB (15.45 MB gzip -9) |
+| desktop (arm64) / Calculator.app (universal) / Life.app (universal) | 0.81 / 1.70 / 1.20 MB |
+| **page load → Darwin prompt → desktop's first frame (Chromium 156, 1440×900)** | **0.64–0.82 s → 1.79–2.02 s** (worker marks: banner 0.24–0.38, launchd 0.53–0.72) |
+| desktop launch → first frame (headless) | 810–969 ms |
+| fbtest, 1024×640 full frames through KWFB_PRESENT (headless) | 436 frames/s |
+| Life.app (x86_64) through the window server | 16.3 generations/s (= its 60 ms timer; was 7.7/s before the socket-buffer fix) |
+| desktop tour in Chromium (record-mac.mjs) | 1411 frames presented in 36 s; video 42.8 s, 2.65 MB |
+| usleep / poll overshoot on XNU/wasm | +1–2 ms (1 → 1.95 ms, 10 → 12.0 ms, 30 → 32.2 ms) |
 | sqlite3 / lua / qjs / micropython (universal) | 2.91 / 0.79 / 2.33 / 1.44 MB |
 | sqlite3 / lua / qjs / coremark / hi -lifted (arm64, image embedded) | 5.78 / 1.59 / 4.13 / 0.23 / 0.16 MB |
 | pisco lift + compile, sqlite3 / qjs / all five | 81 s / 70 s / 2 min 46 s |
@@ -222,6 +292,19 @@ The last kernel line before userland is `load_init_program: attempting to load /
 launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch hops and CoreMark all run past that prompt.
 
 ## Proof (demo/proof/)
+- **`desktop.mp4` (42.8 s) and `desktop-01..12-*.png`: the new page in Chromium 156, from page load (boot log over the
+  display) to the desktop. The tour:**
+  - Life.app animating as an Intel app;
+  - Calculator.app launched from the Dock, typed `12*3.5=` → 42;
+  - Terminal running zsh (`uname -sr` → `Darwin 25.4.0`, `/Applications/*/Contents/MacOS`);
+  - a window dragged;
+  - Finder in /Applications;
+  - Sketch;
+  - Activity Monitor with kernel_task / launchd / zsh / desktop / Life (**Intel**) / Calculator (Apple) / zsh;
+  - About This Mac;
+  - the Console card.
+
+  `desktop-console.txt` is XNU's console text from the same run.
 - **`teleport.mp4`, `teleport-01..06.png`, `teleport-{linux,darwin}-terminal.txt`: a running lifted Lua teleported
   XNU → Linux → XNU in Chromium 156, ending in `home again: 42 1000 1000000 XNU -> Linux -> XNU`.**
 - **`lifted.mp4` (9.8 s), `lifted-01/02.png`, `lifted-terminal.txt`: the pisetta showcase (`lifted`) in Chromium 156,
@@ -247,6 +330,27 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 - **LakoMoor/xnu-unkernel** is real XNU on wasm64, built on Linux, with an open musl/busybox/zsh userland. It is the base here.
 
 ## What does not work (honest list)
+- The desktop is Mac-*style*, not macOS.
+  - There is no Cocoa/AppKit, WindowServer, Quartz, launchd-launched apps or dyld. Apps are static Mach-Os that link
+    LVGL and talk to the desktop over a socketpair.
+  - The menus are labels; they don't open.
+  - No resizing (zoom only), no hover effects, no clipboard, no wheel, no IME.
+  - The page sends US-keyboard characters, arrows, Enter, Backspace, Esc, Tab and Ctrl-letters.
+- The Terminal window is a minimal VT. It drops escape sequences, has no colours and no cursor addressing, and uses
+  TERM=dumb, so full-screen programs (vi, top) do not render. zsh printed `bad format for autoloadable feature:
+  executable_path` once.
+- Display:
+  - kwfb has a fixed 1024×640 size and one display.
+  - Every present makes the host copy and convert the whole frame (about 3 ms in JS) even when the rect was small.
+  - No vsync: the page polls every 16 ms.
+  - Pixels are converted XRGB → RGBA in JS.
+- App windows are copied twice: the app sends the rect through the socket, and the desktop copies it into the window
+  image. There is no shared memory yet. The x86-64 front end is about 8× slower than arm64 (CoreMark), so a busy Intel
+  app slows the whole single-CPU machine.
+- The scripted tours (`scene.py`, `record-mac.mjs`) drive fixed screen positions, and their timing drifts when the
+  guest is busy.
+- Once (1 of 4 boots, early in the kwfb work) boot panicked with `vm_page_claim_identity: page … stuck (wired 1)`. It
+  was not seen again in about 30 later boots, but it is not understood.
 - x86-64 only covers **static** Mach-O. There is no dyld, no `LC_MAIN` dynamic binary and no x86 commpage.
 - pisetta (lifted Linux ELFs):
   - Static, single-threaded programs only: there is no `clone`/futex, no signals (`rt_sigaction` is accepted, nothing
@@ -292,6 +396,13 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 | XNU and the XNU patches | APSL-2.0 |
 | LakoMoor scripts and host code | BSD-2-Clause |
 | Gabriel's new code (x86guest/, demo/, rebuild.sh) | BSD-2-Clause |
+| kwfb (`bsd/dev/wasm/kwfb.c`, `bsd/sys/kwfb.h`, in xnu-src) | APSL-2.0 |
+| macapp (desktop, appkit, apps, fbtest) and the new page (`demo/web/index.html`, `mac.js`, `mac.css`) | MIT |
+| page styles adapted from unkernel's page (yhozen-unkernel/web, © 2026 Pooya Parsa) | MIT (`demo/web/vendor/unkernel-web-LICENSE-MIT`) |
+| LVGL v9.3 (compiled into the desktop and apps) | MIT |
+| Inter, JetBrains Mono (converted into `macapp/fonts/*.c`), Geist / Geist Mono (`demo/web/fonts`, with `Geist-OFL.txt`) | SIL OFL 1.1 |
+| LVGL's built-in Montserrat and FontAwesome symbol glyphs (fallback for symbols) | SIL OFL 1.1 (as shipped in LVGL) |
+| lv_font_conv (build tool) | MIT |
 | musl and the darwin-x86_64 port | MIT |
 | busybox | GPL-2.0 |
 | zsh | MIT-style |
