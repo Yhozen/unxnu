@@ -1,0 +1,95 @@
+[    0.030165] kwemu: features fp asimd aes pmull sha1 sha2 crc32 atomics cpuid sha3 sha512 (kwe
+mu implements 0xff, enabled 0xff)
+[    0.034735] Memory: 2052048K/2097088K available (0K kernel code, 671K rwdata, 836K rodata, 24
+K init, 9529K bss, 44416K reserved, 0K cma-reserved)
+[    0.045140] devtmpfs: initialized
+[    0.046750] posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.046885] futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
+[    0.047565] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.053290] usbcore: registered new interface driver usbfs
+[    0.053430] usbcore: registered new interface driver hub
+[    0.053470] usbcore: registered new device driver usb
+[    0.053620] videodev: Linux video capture interface: v2.00
+[    0.053700] Advanced Linux Sound Architecture Driver Initialized.
+[    0.057060] Bluetooth: Core ver 2.22
+[    0.057150] NET: Registered PF_BLUETOOTH protocol family
+[    0.057170] Bluetooth: HCI device and connection manager initialized
+[    0.057225] Bluetooth: HCI socket layer initialized
+[    0.057250] Bluetooth: L2CAP socket layer initialized
+[    0.057285] Bluetooth: SCO socket layer initialized
+[    0.057505] clocksource: Switched to clocksource wasm_clock
+[    0.060240] NET: Registered PF_INET protocol family
+[    0.060835] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.063775] tcp_listen_portaddr_hash hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.063875] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.063920] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.065180] TCP bind hash table entries: 16384 (order: 6, 262144 bytes, linear)
+[    0.065520] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.065965] UDP hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.066335] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.068185] Unpacking initramfs...
+[    0.072395] workingset: timestamp_bits=62 (anon: 57) max_order=19 bucket_order=0 (anon: 0)
+[    0.073455] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.078375] fuse: init (API version 7.46)
+[    0.078580] 9p: Installing v9fs 9p2000 file system support
+[    0.079485] io scheduler mq-deadline registered
+[    0.079595] io scheduler kyber registered
+[    0.079860] kwfb: no host display
+[    0.083995] Freeing initrd memory: 1568K
+[    0.084305] loop: module loaded
+[    0.084420] kwshm: no host shm
+[    0.084690] kwnet: no host network
+[    0.084970] tun: Universal TUN/TAP device driver, 1.6
+[    0.085445] usbcore: registered new interface driver ch341
+[    0.085500] usbserial: USB Serial support registered for ch341-uart
+[    0.085545] usbcore: registered new interface driver cp210x
+[    0.085575] usbserial: USB Serial support registered for cp210x
+[    0.085820] usbcore: registered new interface driver ftdi_sio
+[    0.085865] usbserial: USB Serial support registered for FTDI USB Serial Device
+[    0.085925] usbcore: registered new interface driver pl2303
+[    0.085950] usbserial: USB Serial support registered for pl2303
+[    0.086080] kwinput: no host input
+[    0.086720] kwcam: no host camera
+[    0.087045] kwsnd: no host audio
+[    0.088110] NET: Registered PF_PACKET protocol family
+[    0.088365] 9pnet: Installing 9P2000 support
+[    0.088565] NET: Registered PF_VSOCK protocol family
+[    0.088790] kwvsock: host vsock, guest CID 3
+[    0.090270] registered taskstats version 1
+[    0.094030] ALSA device list:
+[    0.094090]   No soundcards found.
+[    0.095250] Freeing unused kernel image (initmem) memory: 24K
+[    0.095315] This architecture does not have kernel memory protection.
+[    0.095430] Run /init as init process
+unkernel base shell (base-244d9d9a4fba2896): no distro image (no disk labelled kwroot)
+base ~ # uname -a
+Linux unkernel 7.3.4+ #603f80190af8 Mon Nov 30 11:42:45 UTC 2026 aarch64 Linux
+base ~ # echo hello from both kernels | sha256sum
+031f55db7f8d597a0673f5f245d14f691081ac7d23d7803c0050e84299d5595f  -
+base ~ # seq 1 20000 | grep 7 | sha256sum
+12e7ce86207170f922cbb16068880d5d37fde43a541ae8ec453c02c34f8ccee7  -
+base ~ # uname -m
+aarch64
+base ~ # echo WH-$((6*7)); cat /proc/version | gzip -9 | base64; echo WH-$((7*7)
+)
+WH-42
+H4sIAAAAAAACAz1Oy26DMBC89ytW6gVEY9ZeGxtOlZoj7an5AMBLQkoNIoByyreHqkouo5HmWXZh
+ucLK06UbAlhBQicQLeGHp8D9+4PEEB3qJcwLNH0Vjs+AUkIKB1GSKFQZWqlR6hxV0lQ2J2JtPVU7
+eePrKG8PiySDMhcO4zcoy/2z5DTP46VI02M3n5ZaNMNv2vfrP+zGaThzM4tNBMu5yWvjK9+03jPJ
+TLVEmTFcO2Y0Hp20zlIcw2uG1LptDqvWwed2+WtYgRCkLLQqtIHD9wf8PXu5A9pDUEYLAQAA
+WH-49
+base ~ # rm -f /tmp/wh
+base ~ # echo H4sIAAAAAAAAAy3LTQ6CMBAG0D2n+Ja6gBQK9Ye48x5mKoM20tG01Ort >> /tmp/w
+h
+base ~ # echo CQnbl7wrhewETVe1lUKm6IuPG1DrM0IScfLA/GT8juZmWsTJ3Rm7V2af >> /tmp/w
+h
+base ~ # echo VsMY3jKDZdj3SEKeUXpE+sdt9BjlW9PlQNY2ndGKT5as0sUCHDAIWHgA >> /tmp/w
+h
+base ~ # echo AAA= >> /tmp/wh
+base ~ # echo '--- arrived from Darwin, decoded by Linux busybox:'; base64 -d /t
+mp/wh | gunzip
+--- arrived from Darwin, decoded by Linux busybox:
+Darwin 25.4.0 wasm
+pid 13: running the x86_64 slice (kwemu x86 front end); uname -m says x86_64; fnv1a=7abb25630e9b
+ab03
+base ~ # 

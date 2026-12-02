@@ -169,3 +169,12 @@ bsd/dev/wasm/kern_machdep.c):
   80 columns. Workaround: short commands; `race` (CoreMark both ISAs) and `mixpipe` scripts.
 - Upstream bug noticed, not mine: arm64 busybox `awk` dies (corpse) on LakoMoor's own v0.1.1 release bundle and on my
   build; the x86-64 busybox awk works. Timing-dependent (did not reproduce under wasm_trace_user). Left alone; noted.
+
+## 2026-12-02 12:48 (Santiago) — Linux and Darwin in one tab, plus a wormhole
+- npm unkernel 0.3.0 (pithings/unkernel, upstream Linux 7.3.4 on wasm, MIT AND GPL-2.0-only) unpacked in linux-side/package (gitignored, not redistributed). createKernel() with no distro boots its busybox base shell. Node: power-down at 6.2 s with a 4 s wait built in.
+- serve.mjs now maps /unkernel/* to that dist and sends COOP/COEP, so the page is crossOriginIsolated (true, checked).
+- demo/web/duo.html + duo.js: two xterms. Left is Linux (unkernel SDK); right is XNU (my worker.mjs, JIT on). In headless Chromium 156 the Linux shell is up at 0.79–0.94 s and the zsh prompt at 0.72–0.80 s, in the same tab.
+- Same command on both: sha256 of 'echo hello from both kernels' is 031f55db… on both, and seq 1 20000|grep 7|sha256sum is 12e7ce86… on both (matches the host).
+- Wormhole: Linux 'cat /proc/version|gzip|base64' is carried by the page into Darwin, decoded by busybox-x86_64 (x86-64 Mach-O) and prints the Linux version string. Back the other way, Darwin '{uname -srm; arch -x86_64 uhello}|gzip|base64' is decoded by Linux busybox and prints "Darwin 25.4.0 wasm / pid 13: running the x86_64 slice". Markers come from arithmetic ($((6*7))) so the echoed command line doesn't match.
+- Proof: demo/proof/duo-01..06.png, duo.mp4 (84 frames), duo-{linux,darwin}-terminal.txt. Recorder: demo/tools/record-duo.mjs [--video].
+- Note: busybox uname -a on Darwin says "GNU/Linux" as its OS field (a busybox compile-time string), and Darwin long lines garble (no TIOCSWINSZ, zsh assumes 80 cols).

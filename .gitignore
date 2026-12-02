@@ -26,3 +26,5 @@ node_modules/
 /x86guest/universal/*.arm64
 /x86guest/universal/*.x86_64
 /demo/serve.log
+linux-side/package/
+linux-side/*.tgz

@@ -1,0 +1,107 @@
+[wasm_init]
+[cpu_data_init]
+[PE_init_platform]
+[thread_bootstrap]
+[cpu_bootstrap]
+[rtclock_early_init]
+[kernel_startup_bootstrap]
+[timer_call_init]
+[cpu_init]
+[processor_bootstrap]
+[wasm_memory_init]
+[wasm_lock_timeouts]
+[kernel_startup_initialize_upto]
+[PE_create_console]
+[PE_init_printf]
+wasm: 256 MiB of memory, kernel image 3004 KiB
+[PE_init_platform]
+[cpu_timebase_init]
+[PE_init_cpu]
+Darwin Kernel Version 25.4.0: Wed Dec 02 15:26:39 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_W
+ASM
+pmap_startup() init/release time: <ptr> microsec
+vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
+VM bootstrap: 73 maps, 128 entries and 16 nodes available
+Maximum number of VM swap files: 100
+vm: "vm_compressor_mode" is 4
+VM bootstrap done: 71 maps, 109 entries and 12 nodes left
+standard timeslicing quantum is <ptr> us
+standard background quantum is 2500 us
+Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
+Long logs support configured: size: <ptr>
+Firehose configured: 16 chunks, 8 io pages
+OSLog stream configured: stream: <ptr> bytes, cache: 2112 bytes
+[trap_telemetry] trap_telemetry_init
+mig_table_max_displ = 90 mach_kobj_count = 384
+Can't read booter memory map.
+vm: creating swapout thread
+vm: creating swapfile creation thread
+vm: creating swapfile GC thread
+lockdown_mode: error getting state from nvram
+lockdown_mode: lockdown mode in nvram is off
+trust cache: no image4/AMFI interface, trust caches disabled
+unable to find chosen/memory-map in the device tree: -1
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+        The Regents of the University of California. All rights reserved.
+
+MAC Framework successfully initialized
+using 1310 buffer headers and 1310 cluster IO buffer headers
+IOResources: not registry member at registerService()
+ktriage_register_subsystem_strings: set subsystem 8 strings
+mbinit: done [64 MB total pool size, (42/21) split]
+New aio workqueue implementation selected
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+waitForSystemMapper
+Backtrace 0x0 0x0 0x0 0x0 0x0 0x0 0x0
+         can't perform kext scan: no kext summaryIOResources: not registry member at registerSer
+vice()
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Pr
+oceeding.
+ifnet_attach: Waiting for all kernel threads created for interface gif0 to get scheduled at leas
+t once.
+ifnet_attach: All kernel threads created for interface gif0 have been scheduled at least once. P
+roceeding.
+skip attaching fsw to lo0 using legacy TX model
+ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at leas
+t once.
+ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. P
+roceeding.
+kwramfs: 192 files from the initrd (<ptr> KiB)
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+vm: initializing swap
+vm: starting swapout thread
+vm: starting swapfile creation thread
+vm: starting swapfile GC thread
+VM Swap Subsystem is ON
+load_init_program: attempting to load /sbin/launchd
+localhost# uname -a
+Darwin localhost 25.4.0 wasm GNU/Linux
+localhost# echo hello from both kernels | sha256sum
+031f55db7f8d597a0673f5f245d14f691081ac7d23d7803c0050e84299d5595f  -
+localhost# seq 1 20000 | grep 7 | sha256sum
+12e7ce86207170f922cbb16068880d5d37fde43a541ae8ec453c02c34f8ccee7  -
+localhost# arch -x86_64 uhello
+pid 9: running the x86_64 slice (kwemu x86 front end); uname -m says x86_64; fnv1a=7abb25630e9ba
+b03
+localhost# rm -f /tmp/wh
+/wh
+/wh
+/wh
+/wh
+/wh
+localhost# echo 9wf8PXu5A9pDUEYLAQAA >> /tmp/wh
+busybox-x86_64 base64 -d /tmp/wh | busybox-x86_64 gunzip
+--- arrived from Linux, decoded by an x86-64 Mach-O busybox:
+Linux version 7.3.4+ (unkernel@unkernel) (Ubuntu clang version 22.1.8 (++20260714014902+ca7933e4
+7d3a-1~exp1~20260714135019.80), LLD 22.1.8 (https://github.com/llvm/llvm-project.git 7e959b5dadc
+fdde3162f33655eb8ee05d0817873)) #603f80190af8 Mon Nov 30 11:42:45 UTC 2026
+se64; echo WH-$((7*7))
+WH-42
+H4sIAAAAAAAAAy3LTQ6CMBAG0D2n+Ja6gBQK9Ye48x5mKoM20tG01OrtCQnbl7wrhewETVe1lUKm
+6IuPG1DrM0IScfLA/GT8juZmWsTJ3Rm7V2afVsMY3jKDZdj3SEKeUXpE+sdt9BjlW9PlQNY2ndGK
+T5as0sUCHDAIWHgAAAA=
+WH-49
+localhost# 

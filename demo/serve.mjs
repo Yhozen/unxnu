@@ -11,11 +11,14 @@ http.createServer((req, res) => {
   if (p === '/') p = '/index.html';
   const name = path.basename(p);
   let file = path.join(here, 'web', path.normalize(p));
-  if (/\.(wasm|cpio)$/.test(name)) file = path.join(here, 'kernel', name);
-  if (!file.startsWith(here)) { res.writeHead(403); return res.end(); }
+  if (p.startsWith('/unkernel/')) file = path.join(here, '..', 'linux-side', 'package', 'dist', path.normalize(p.slice(10)));
+  else if (/\.(wasm|cpio)$/.test(name)) file = path.join(here, 'kernel', name);
+  if (!file.startsWith(path.dirname(here))) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
-    res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store',
+      // cross-origin isolated: unkernel's Linux runs its CPUs in Workers with shared memory
+      'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' });
     res.end(data);
   });
 }).listen(port, '127.0.0.1', () => console.log(`XNU-in-a-tab demo: http://127.0.0.1:${port}/`));
