@@ -543,3 +543,17 @@ bsd/dev/wasm/kern_machdep.c):
 - **Fix 2:** every page the kernel claims or populates is checked for leftover user mappings. Any found is logged ("freed while mapped") and disconnected.
 - **Fix 3:** on SIGILL, the kernel invalidates the resident copy of the page (vm_map_msync INVALIDATE) and retries, logging what the fresh page holds. That tells resident-page corruption apart from bad source bytes.
 - **Diagnostics:** user faults that fail are logged and retried once (Life's stack SIGSEGV); the recycle panic names the surviving mapping.
+
+## 2026-12-02 19:49 -03: stress 6 and 7 measured, and the freeze caught in the act
+
+- **Stress 6** (fixes 1–3, 64 KB hole cap; 4 parallel boots, 40 runs): **35/40 clean** against the 34/40 baseline. Failures: 2 IOPL stuck panics, 1 desktop SEGV, 2 freezes. No SIGILL, no recycle panic.
+- **Stress 7** (holes of any size, released if kmem_find_space then fails; never for KMA_PERMANENT ranges): **35/40 clean**. Failures: 3 freezes and 2 IOPL stuck panics. Holes were used in 2 runs (256 KB and 4× 284 KB), with no NO_SPACE panic.
+- **The freeze is not a lost wakeup.** `/tmp/fhunt.sh` watches 4 parallel boots and catches a run whose log sits on "pausing" for 3 s. The frozen node's main thread burns a whole core (200 ticks per 2 s).
+- CDP `Debugger.pause` never took effect. So the node runs with `--perf-basic-prof`, and gdb walks the rbp chain of the busy thread; `/tmp/symb.py` maps each PC through `/tmp/perf-PID.map` to a wasm function.
+- **All 3 frozen runs show the same stack:** `readv → vn_read → VNOP_READ → kwr_vnop_read → uiomove → copyout → vm_fault → vm_fault_internal → vm_fault_enter_prepare`.
+  - A user thread's read() faults on its own buffer, and vm_fault goes round RetryFault forever without blocking. The kernel is never preempted, so the whole machine spins.
+  - The claimer's "pausing (why 1)" is a bystander: it waits for the object lock that the spinning faulter holds.
+- **Retry tracer:** every `goto RetryFault` (19 of them) records its line, and the label logs at 2000 and 100000 retries.
+  - Seen in 3 of 40 runs: `vm_fault: 2000 retries for va 0x100496000 (map user, prot 3)`, and 100000 within 20 ms.
+  - The line number was masked by doprnt, so it is now XOR-labelled.
+- **IOPL claims:** the boot stuck panic (q14) comes from `kmem populate` (caller label). The populate call sites (zone_expand, zone bits/xtra, kmem_alloc, kmem_realloc…) are now labelled to find which one.
