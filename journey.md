@@ -593,3 +593,17 @@ bsd/dev/wasm/kern_machdep.c):
 - **New recovery (trap.c):** on such a SIGILL, log whether the pv list records this (pmap, va) mapping (`wasm_pmap_pv_has`, new), along with the page's q_state, wire count, object kind and offset. Then pmap_remove the PTE and retry, so the text refaults from the file.
 - **Stress 14** (80 runs, that build): **80/80 clean** (no SIGILL to exercise the recovery yet).
 - Since the framebuffer moved to BSS: **199/200 clean** over 3 batches.
+
+## 2026-12-02 20:43 -03: SIGILL is overwritten file text; zone_expand deadlock fixed; stress 120/120
+
+- **Stress 15** (120 runs, **6 parallel**): **117/120 clean**: 1 SIGILL, 2 app SEGVs (Calculator writes to NULL; Doom reads 0x120000004b).
+  - This SIGILL's page **is** the right one: `object file, offset 0007d000` for pc 0x10007d014, and the pv list has the mapping. But it reads 6163696c / 6372612f ("lica", "/arc").
+  - On disk, desktop offset 0x7d014 holds real code (fd7b01a9, an stp x29,x30 prologue).
+  - So the file page was read in correctly and **overwritten later**, again with path/env-like strings. The pv list showed a 2nd mapping.
+- New diagnostics: at SIGILL, every pv entry of the page (pmap, va, valid/WRITABLE); and a tripwire that logs any writable user mapping of a file-backed page (0 in normal boots, 0 in 240 stress boots since).
+- **Stress 16** (120/6): **119/120**. 1 new failure: `stuck (q_state 8, why 1, shared x1, my rwlocks 1, caller zone_expand (object))`.
+  - zone_expand claims its chunk's pages **while holding kernel_object exclusive**. A thread holding the page's object shared and waiting on kernel_object (or the zone) can then never let go.
+- **Fix (kern/zalloc.c):** before taking the kernel object lock, wait (mutex_pause, up to 200 rounds, preemption level 0, no zone lock) until every page of the new chunk is claimable.
+- **Stress 17** (120/6): **120/120 clean**. The pre-wait triggered 38 times in 17 runs, with no slowdown (median 316 vs 321).
+- **Totals since the framebuffer moved to BSS: 535/540 boots clean** (40/40, 79/80, 80/80, 117/120, 119/120, 120/120).
+  - Left: 2 SIGILLs and 2 app SEGVs (one overwritten-page family, rare) and 1 zone_expand claim deadlock (fixed in stress 17).
