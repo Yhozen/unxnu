@@ -457,3 +457,14 @@ bsd/dev/wasm/kern_machdep.c):
 - build-userland.py arm64 and x86_64 finished; rebuild.sh (kernel 946 sources, 0 failed) finished rc=0. demo/kernel/xnu-x86.wasm is 11,381,323 B (same as before); rootfs-x86.cpio is 51,433,220 B (with Doom.app, 17.2 MB WAD).
 - fb-node used to wait for a display frame before checking --until, so console-only runs always lasted until --max. Fixed.
 - `arch -x86_64 zsh -fc 'uhello'` ×30 in a row: no bus error (0.7 s total).
+
+## 2026-12-02 17:08 -03 — kwramfs fixed (chunked, 4 MB budget); installer prototyped, then dropped on request
+- **The "pipe corruption" was the kwramfs file cap, not pipes.** Files stopped at 524,288 B because a single large `kalloc_data` failed while the file buffer doubled. kwramfs now stores written files in 64 KiB `kalloc_data` chunks, with a 4 MB written-data budget that fails cleanly with ENOSPC (xnu-src 29a0adb).
+  - Other limits I tried first: a 6 MB budget still let a shell segfault at the edge; 16 KiB zone chunks exhausted the zone map (panic); shrinking the compressor claim to make room panicked at boot.
+  - Measured with the 4 MB budget: `tests/fs.sh` ×3 all print `fs test 42` (appends stop at 4,194,304 B with ENOSPC), and `tests/pipe.sh` prints `pipe test 42` with gzfile `01305cb8…` at 634,442 B. One `EXC_CORPSE_NOTIFY … pid 2` line appears after the final marker, during runner teardown.
+- An "install a .dmg / drag an app" feature was prototyped and then cancelled by Gabriel at 17:07 ("doesn't make sense if apps won't load"). All of it is reverted and the sources and page are as before; nothing of it was committed:
+  - the kwfb host→guest mailbox;
+  - the desktop's XPKG unpacker and live Dock entries;
+  - a JS UDIF + HFS+ reader, plus a from-scratch HFS+/UDIF writer whose images 7-Zip verified;
+  - the sample Notes and Mandelbrot apps.
+- Back to polish, apps, bugs and the hero video.
