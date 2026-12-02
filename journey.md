@@ -351,3 +351,16 @@ bsd/dev/wasm/kern_machdep.c):
 - Chromium (a /tmp test run): hi-lifted on both panes prints "on Linux 7.3.4+" / "on Darwin 25.4.0" with the same crc32. sqlite/lua/qjs give the same output. CoreMark lifted on Linux: 1184 it/s, seedcrc 0xe9f5.
 - The guest now has a clear (/usr/bin/clear, a zsh one-liner); removed that item from the honest list.
 - programs.sh builds both targets from one lifted.c, and doesn't lift unchanged ELFs again (cmp).
+
+## 2026-12-02 14:40 -03 — TELEPORT: a running lifted Lua, snapshotted on XNU, resumed on unkernel Linux
+- pisco already makes the instruction after every syscall a resume point (117 of 117 in Lua, beside the return addresses), and each lifted function can be entered at one. So a lifted process is just Cpu + guest memory, at any syscall.
+- rt/xnu.c, new:
+  - **Deterministic memory.** A guest arena 1 MiB past the image holds the stack and every anonymous mmap, at the same addresses on both kernels (hint first, then MAP_FIXED). Regions are tracked through munmap.
+  - **PISETTA_SNAP=path.** A line "!teleport" read from stdin (read or readv) snapshots the guest with that read *pending*. The snapshot holds the registers, the writable image pages, the stack from RSP-256 up and the mmaps, keeping non-zero pages only. Then the process exits.
+  - **PISETTA_RESTORE=path.** Loads the image, remaps the regions, restores the registers, does the pending read on the new kernel, and enters the lifted code at the resume point.
+- Measured:
+  - On the box: Lua state (x=42, a 1000-entry table, a closure) survived 2 hops between processes. Snapshot 652 KB raw, 21 KB gzip.
+  - **XNU to unkernel Linux:** a lifted Lua running on XNU headless built state; "!teleport" gave a 627,700-byte snapshot ("taken on Darwin 25.4.0, pid 4"). Carried out as base64 through the console (md5 f71f9395… on both ends), then resumed on unkernel Linux in Node:
+    "pisetta: lua.elf teleported: snapshot taken on Darwin 25.4.0, pid 5, resumed on Linux 7.3.4+, pid 66 at pc 0x10478a7 (608 KiB of guest state)"
+    `print(x, #t, t[1000], where[1])` → `42 1000 1000000 XNU`; then `XNU -> Linux`.
+- Caveat seen: one transfer through `gzip -9c file | base64` in the XNU guest arrived corrupted (gzip CRC error). The same data through files (gzip > f; base64 f) was intact. Investigating a pipe issue next.

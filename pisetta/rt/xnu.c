@@ -133,13 +133,104 @@ static void fill_random(void *p, size_t n) {   // /dev/random (XNU's Fortuna), e
   u64 x = rt_rdtsc() | 1; for (size_t i = 0; i < n; i++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; ((u8 *)p)[i] = (u8)x; }
 }
 
+// ---- the guest's memory, at the same addresses on every kernel: the image, then an arena for the stack and mmaps ----
+// (XNU/wasm maps user pages 1:1 into a 256 MiB memory, so the arena stays low, right after the image)
+typedef struct { u64 a, n; } Region;
+static Region reg[512]; static unsigned nreg; static u64 arena_lo, arena_cur, stack_lo, stack_hi;
+static int map_at(u64 a, u64 n, int prot) {   // a hint first (XNU guards MAP_FIXED over holes), then MAP_FIXED
+  void *p = mmap((void *)GP(a), n, prot, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (p == (void *)GP(a)) return 0;
+  if (p != MAP_FAILED) munmap(p, n);
+  p = mmap((void *)GP(a), n, prot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+  return p == (void *)GP(a) ? 0 : -1;
+}
+static void reg_cut(u64 a, u64 n) {   // forget [a, a+n) (munmap, or a fixed map over it)
+  for (unsigned i = 0; i < nreg; i++) {
+    Region r = reg[i]; u64 e = a + n, re = r.a + r.n;
+    if (e <= r.a || a >= re) continue;
+    reg[i--] = reg[--nreg];
+    if (r.a < a) reg[nreg++] = (Region){ r.a, a - r.a };
+    if (re > e && nreg < 512) reg[nreg++] = (Region){ e, re - e };
+  }
+}
+static void reg_add(u64 a, u64 n) { reg_cut(a, n); if (nreg < 512) reg[nreg++] = (Region){ a, n }; }
+static s64 guest_mmap_anon(u64 n, int prot) {
+  n = (n + 0xFFF) & ~0xFFFull;
+  for (unsigned i = 0; i < nreg; i++) if (reg[i].a < arena_cur + n && arena_cur < reg[i].a + reg[i].n) arena_cur = reg[i].a + reg[i].n;
+  u64 a = arena_cur;
+  if (map_at(a, n, prot) < 0) return lerr(errno);
+  arena_cur += n; reg_add(a, n); return (s64)a;
+}
+
+// ---- teleport: a snapshot of the whole guest at a read from stdin, resumed by another process (another kernel) ----
+// The state is the guest's alone: its registers, its writable image pages, its stack and its mmaps. The lifted code
+// is the same C on both sides (pisco makes the instruction after each syscall a resume point), so the snapshot
+// does not care whether it was taken under XNU or Linux, or where it goes on.
+static const char *snap_path; static int snap_unsafe;
+static void wr(FILE *f, const void *p, size_t n) { if (fwrite(p, 1, n, f) != n) die("snapshot: write failed"); }
+static void wr64(FILE *f, u64 v) { wr(f, &v, 8); }
+static void wr_chunk(FILE *f, u64 a, u64 n) { wr64(f, a); wr64(f, n); wr(f, (const void *)GP(a), n); }
+static int zero_page(u64 a) { const u64 *w = (const u64 *)GP(a); for (int i = 0; i < 512; i++) if (w[i]) return 0; return 1; }
+static unsigned wr_sparse(FILE *f, u64 a, u64 n) {   // the non-zero pages of [a, a+n), in runs (restore maps zeroes)
+  unsigned k = 0;
+  for (u64 p = a, e = a + n; p < e;) {
+    while (p < e && zero_page(p)) p += 4096;
+    u64 q = p; while (q < e && !zero_page(q)) q += 4096;
+    if (q > p) { wr_chunk(f, p, q - p); k++; }
+    p = q;
+  }
+  return k;
+}
+static void where(char *buf, size_t n) { struct utsname u; uname(&u); snprintf(buf, n, "%s %s, pid %d", u.sysname, u.release, (int)getpid()); }
+static void snapshot(Cpu *c, u64 next) {
+  if (snap_unsafe) die("snapshot: the program has file mappings, which do not teleport");
+  FILE *f = fopen(snap_path, "wb"); if (!f) die("snapshot: cannot write %s (%s)", snap_path, strerror(errno));
+  char from[128] = {0}; where(from, sizeof from);
+  char nm[32] = {0}; strncpy(nm, rt_modules[0].name, 31);
+  wr(f, "PSNAP1\0\0", 8); wr(f, nm, 32); wr(f, from, sizeof from);
+  wr64(f, next); wr64(f, brk_cur); wr64(f, arena_lo); wr64(f, arena_cur); wr64(f, stack_lo); wr64(f, stack_hi);
+  wr(f, c->r, sizeof c->r); wr(f, c->x, sizeof c->x); wr64(f, c->fs_base); wr64(f, c->gs_base);
+  wr(f, &c->mxcsr, 4); wr(f, &c->fcw, 2); wr(f, &c->fsw, 2); wr(f, &c->ftop, 4);
+  for (int i = 0; i < 8; i++) { double d = (double)c->st[i]; wr(f, &d, 8); }
+  wr(f, c->mm, sizeof c->mm);
+  wr64(f, nreg); for (unsigned i = 0; i < nreg; i++) { wr64(f, reg[i].a); wr64(f, reg[i].n); }
+  // the image's writable segments (whole pages, as loaded), from the program's own program headers
+  const u8 *e = pisetta_elf; u64 po = *(const u64 *)(e + 32); unsigned pe = *(const u16 *)(e + 54), pn = *(const u16 *)(e + 56), chunks = 0;
+  long at = ftell(f); wr64(f, 0);
+  for (unsigned i = 0; i < pn; i++) { const u8 *ph = e + po + i * pe;
+    if (*(const u32 *)ph != 1 || !(*(const u32 *)(ph + 4) & 2)) continue;
+    u64 va = *(const u64 *)(ph + 16), ms = *(const u64 *)(ph + 40), a = va & ~0xFFFull;
+    wr_chunk(f, a, ((va + ms + 0xFFF) & ~0xFFFull) - a); chunks++; }
+  for (unsigned i = 0; i < nreg; i++) {   // the stack from just below its pointer (the red zone) up; the mmaps whole
+    u64 a = reg[i].a, n = reg[i].n;
+    if (a == stack_lo) { u64 lo = (R[RSP] - 256) & ~0xFFFull; if (lo > a && lo < a + n) { n -= lo - a; a = lo; } }
+    chunks += wr_sparse(f, a, n); }
+  long end = ftell(f); fseek(f, at, SEEK_SET); wr64(f, chunks); fseek(f, end, SEEK_SET);
+  fclose(f);
+  fprintf(stderr, "\npisetta: teleport snapshot of %s: %ld bytes in %s (pc 0x%llx, %u regions), taken on %s\n", rt_modules[0].name, end, snap_path, next, nreg, from);
+  _exit(0);
+}
+static size_t rd(FILE *f, void *p, size_t n) { if (fread(p, 1, n, f) != n) die("restore: the snapshot is cut short"); return n; }
+static u64 rd64(FILE *f) { u64 v; rd(f, &v, 8); return v; }
+
 void rt_syscall(Cpu *c, u64 next) {
-  (void)next;
   u64 n = R[RAX], a = R[RDI], b = R[RSI], d = R[RDX], e = R[10], g = R[8], h = R[9];
   s64 r;
   struct stat st;
   switch (n) {
-  case 0: r = CHK(read((int)a, (void *)GP(b), d)); break;
+  case 0: case 19:
+    if (snap_path && a == 0) {   // stdin, with teleport armed: a line "!teleport" snapshots the guest, the read pending
+      static char t[65536]; u64 want = d;
+      if (n == 19) { want = 0; for (u64 i = 0; i < d; i++) want += M64(b + 16 * i + 8); }
+      if (want > sizeof t) want = sizeof t;
+      ssize_t k = read(0, t, want);
+      if (k < 0) { r = lerr(errno); break; }
+      if (k >= 9 && !memcmp(t, "!teleport", 9)) snapshot(c, next);
+      if (n == 0) memcpy((void *)GP(b), t, (size_t)k);
+      else for (u64 i = 0, off = 0; i < d && off < (u64)k; i++) { u64 l = M64(b + 16 * i + 8); if (l > (u64)k - off) l = (u64)k - off; memcpy((void *)GP(M64(b + 16 * i)), t + off, l); off += l; }
+      r = k; break;
+    }
+    r = n == 0 ? CHK(read((int)a, (void *)GP(b), d)) : CHK(readv((int)a, (const struct iovec *)GP(b), (int)d)); break;
   case 1: r = CHK(write((int)a, (const void *)GP(b), d)); break;
   case 2: r = CHK(open((const char *)GP(a), lopen_flags(b), (int)d)); break;
   case 3: r = CHK(close((int)a)); break;
@@ -147,12 +238,15 @@ void rt_syscall(Cpu *c, u64 next) {
   case 5: r = do_stat(fstat((int)a, &st), b, &st); break;
   case 6: r = do_stat(lstat((const char *)GP(a), &st), b, &st); break;
   case 8: r = CHK(lseek((int)a, (off_t)b, (int)d)); break;
-  case 9: {   // mmap: Linux's MAP_ANONYMOUS is 0x20, MAP_FIXED 0x10
+  case 9: {   // mmap: Linux's MAP_ANONYMOUS is 0x20, MAP_FIXED 0x10; anonymous maps come from the arena
+    if ((e & 0x20) && !(e & 0x10) && !(e & 1)) { r = guest_mmap_anon(b, (int)(d & 7)); break; }
+    if ((e & 0x20) && (e & 0x10)) { u64 n2 = (b + 0xFFF) & ~0xFFFull; r = map_at(a, n2, (int)(d & 7)) < 0 ? lerr(errno) : (s64)a; if (r >= 0) reg_add(a, n2); break; }
     int fl = (e & 1 ? MAP_SHARED : 0) | (e & 2 ? MAP_PRIVATE : 0) | (e & 0x10 ? MAP_FIXED : 0) | (e & 0x20 ? MAP_ANONYMOUS : 0);
     void *p = mmap((void *)GP(a), b, (int)(d & 7), fl, (e & 0x20) ? -1 : (int)g, (off_t)h);
+    if (p != MAP_FAILED) snap_unsafe = 1;
     r = p == MAP_FAILED ? lerr(errno) : (s64)(uptr)p; break; }
   case 10: r = CHK(mprotect((void *)GP(a), b, (int)(d & 7))); break;
-  case 11: r = CHK(munmap((void *)GP(a), b)); break;
+  case 11: r = CHK(munmap((void *)GP(a), b)); if (r == 0) reg_cut(a, (b + 0xFFF) & ~0xFFFull); break;
   case 12: r = (s64)brk_cur; break;   // no brk: musl's malloc takes mmap instead
   case 13: case 14: r = 0; break;     // rt_sigaction, rt_sigprocmask: signals are not delivered to lifted code yet
   case 16:
@@ -162,7 +256,6 @@ void rt_syscall(Cpu *c, u64 next) {
     break;
   case 17: r = CHK(pread((int)a, (void *)GP(b), d, (off_t)e)); break;
   case 18: r = CHK(pwrite((int)a, (const void *)GP(b), d, (off_t)e)); break;
-  case 19: r = CHK(readv((int)a, (const struct iovec *)GP(b), (int)d)); break;   // struct iovec: the same layout
   case 20: r = CHK(writev((int)a, (const struct iovec *)GP(b), (int)d)); break;
   case 21: r = CHK(access((const char *)GP(a), (int)b)); break;
   case 24: sched_yield(); r = 0; break;
@@ -234,12 +327,38 @@ int main(int argc, char **argv) {
   }
   if (M32(m->base) != 0x464C457F) die("the ELF header is not in the first segment");
   brk_cur = hi;
+  arena_lo = arena_cur = ((hi + 0xFFFFF) & ~0xFFFFFull) + 0x100000;   // 1 MiB clear of the image
+  snap_path = getenv("PISETTA_SNAP");
+  const char *restore = getenv("PISETTA_RESTORE");
+  if (restore) {
+    FILE *f = fopen(restore, "rb"); if (!f) die("restore: cannot open %s (%s)", restore, strerror(errno));
+    char magic[8], name[33] = {0}, from[129] = {0}, now[128];
+    rd(f, magic, 8); if (memcmp(magic, "PSNAP1", 6)) die("restore: %s is no pisetta snapshot", restore);
+    rd(f, name, 32); rd(f, from, 128);
+    if (strcmp(name, m->name)) die("restore: the snapshot is of %s, this is %s", name, m->name);
+    Cpu *c = &cpu; u64 next = rd64(f); brk_cur = rd64(f); arena_lo = rd64(f); arena_cur = rd64(f); stack_lo = rd64(f); stack_hi = rd64(f);
+    rd(f, c->r, sizeof c->r); rd(f, c->x, sizeof c->x); c->fs_base = rd64(f); c->gs_base = rd64(f);
+    rd(f, &c->mxcsr, 4); rd(f, &c->fcw, 2); rd(f, &c->fsw, 2); rd(f, &c->ftop, 4);
+    for (int i = 0; i < 8; i++) { double d; rd(f, &d, 8); c->st[i] = d; }
+    rd(f, c->mm, sizeof c->mm);
+    nreg = (unsigned)rd64(f); if (nreg > 512) die("restore: %u regions", nreg);
+    for (unsigned i = 0; i < nreg; i++) { reg[i].a = rd64(f); reg[i].n = rd64(f);
+      if (map_at(reg[i].a, reg[i].n, PROT_READ | PROT_WRITE) < 0) die("restore: cannot map 0x%llx+0x%llx (%s)", reg[i].a, reg[i].n, strerror(errno)); }
+    u64 chunks = rd64(f), bytes = 0;
+    for (u64 i = 0; i < chunks; i++) { u64 a = rd64(f), n = rd64(f); rd(f, (void *)GP(a), n); bytes += n; }
+    fclose(f);
+    where(now, sizeof now);
+    fprintf(stderr, "pisetta: %s teleported: snapshot taken on %s, resumed on %s at pc 0x%llx (%llu KiB of guest state)\n", name, from, now, next, bytes >> 10);
+    rt_syscall(c, next);   // the read the snapshot was taken in, done here
+    run(c, next);
+  }
   // the first stack: strings at the top, then argc, argv, 0, envp, 0, auxv
   Cpu *c = &cpu;
   u64 size = m->stack_reserve ? m->stack_reserve : 8 << 20;
-  void *stk = mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  if (stk == MAP_FAILED) die("no memory for the stack");
-  u64 sp = (u64)(uptr)stk + size;
+  s64 stk = guest_mmap_anon(size, PROT_READ | PROT_WRITE);
+  if (stk < 0) die("no memory for the stack");
+  stack_lo = (u64)stk; stack_hi = stack_lo + size;
+  u64 sp = stack_hi;
   #define STR(s) (sp -= strlen(s) + 1, memcpy((void *)GP(sp), (s), strlen(s) + 1), sp)
   int envc = 0; while (environ[envc]) envc++;
   u64 *args = calloc((size_t)argc + (size_t)envc + 1, 8), *envs = args + argc;
