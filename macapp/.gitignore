@@ -1,3 +1,4 @@
+build-lvgl-*/
 fbtest
 *.o
 root/

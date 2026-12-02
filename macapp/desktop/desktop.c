@@ -6,7 +6,10 @@
  * Activity Monitor (sysctl KERN_PROC_ALL, vm.page_free_count), Finder (the real file system), Terminal (zsh on a
  * pty, forked by this process). No Apple framework or binary: musl (darwin port), LVGL, and this file.
  *
- *   desktop [--open about,activity,calc,finder,terminal,sketch]
+ * It is also the window server: apps are their own processes, launched from /Applications/NAME.app (Calculator is a
+ * universal arm64 + x86_64 Mach-O, Life an x86_64-only one), drawing through a socketpair (ws.h, appkit.c).
+ *
+ *   desktop [--open about,activity,finder,terminal,sketch,calculator,life]
  */
 #include <ctype.h>
 #include <dirent.h>
@@ -17,7 +20,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <poll.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/wait.h>
@@ -25,6 +30,7 @@
 #include <unistd.h>
 #include "lvgl.h"
 #include "kwfb.h"
+#include "ws.h"
 
 int sysctl(int *name, unsigned namelen, void *old, size_t *oldlen, void *new_, size_t newlen);
 int sysctlbyname(const char *name, void *old, size_t *oldlen, void *new_, size_t newlen);
@@ -179,10 +185,12 @@ typedef struct win {
 	int x, y, w, h, zoomed, dark;
 	void (*on_open)(struct win *);
 	void (*on_key)(struct win *, unsigned);
+	void (*on_close)(struct win *);
+	void *ud;
 } win_t;
 static lv_obj_t *layer, *menu_app, *clock_l, *menus_l[5];
 static win_t *focused;
-enum { WIN_MAX = 8 };
+enum { WIN_MAX = 32 };
 static win_t *wins[WIN_MAX];
 static int nwins;
 
@@ -220,7 +228,7 @@ static void win_open(win_t *w)
 {
 	int was_hidden = lv_obj_has_flag(w->obj, LV_OBJ_FLAG_HIDDEN);
 	lv_obj_remove_flag(w->obj, LV_OBJ_FLAG_HIDDEN);
-	lv_obj_remove_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
+	if (w->dot) lv_obj_remove_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
 	set_focus(w);
 	if (was_hidden) {
 		lv_anim_t a; lv_anim_init(&a);
@@ -232,7 +240,12 @@ static void win_open(win_t *w)
 	}
 }
 
-static void close_cb(lv_event_t *e) { win_t *w = lv_event_get_user_data(e); lv_obj_add_flag(w->obj, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN); set_focus(NULL); }
+static void close_cb(lv_event_t *e)
+{
+	win_t *w = lv_event_get_user_data(e);
+	if (w->on_close) { w->on_close(w); return; }
+	lv_obj_add_flag(w->obj, LV_OBJ_FLAG_HIDDEN); if (w->dot) lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN); set_focus(NULL);
+}
 static void min_cb(lv_event_t *e) { win_t *w = lv_event_get_user_data(e); lv_obj_add_flag(w->obj, LV_OBJ_FLAG_HIDDEN); set_focus(NULL); }
 static void zoom_cb(lv_event_t *e)
 {
@@ -339,6 +352,19 @@ struct extern_proc {   /* bsd/sys/proc.h, LP64 */
 	unsigned char p_priority, p_usrpri; char p_nice; char p_comm[17]; void *p_pgrp, *p_addr; unsigned short p_xstat, p_acflag; void *p_ru;
 };
 #define KINFO_PROC_SIZE 648
+static int cputype_mib[12]; static size_t cputype_miblen;
+static const char *proc_kind(int pid)        /* sysctl.proc_cputype: XNU's own record of the image it exec'd */
+{
+	if (!cputype_miblen) {
+		int q[2] = { 0, 3 }; size_t n = sizeof cputype_mib;
+		if (sysctl(q, 2, cputype_mib, &n, (void *)"sysctl.proc_cputype", strlen("sysctl.proc_cputype")) < 0) return "?";
+		cputype_miblen = n / sizeof(int);
+	}
+	int mib[13]; memcpy(mib, cputype_mib, cputype_miblen * sizeof(int)); mib[cputype_miblen] = pid;
+	int ct = 0; size_t len = sizeof ct;
+	if (sysctl(mib, (unsigned)cputype_miblen + 1, &ct, &len, NULL, 0) < 0) return pid == 0 ? "Kernel" : "?";
+	return pid == 0 ? "Kernel" : (ct & 0xff) == 7 ? "Intel" : (ct & 0xff) == 12 ? "Apple" : "?";
+}
 #define EPROC_PPID 264     /* struct eproc: e_paddr, e_sess, e_pcred(104), e_ucred(80), e_vm(64), then e_ppid */
 static lv_obj_t *am_table, *am_chart, *am_head;
 static lv_chart_series_t *am_ser;
@@ -362,9 +388,10 @@ static void am_refresh(lv_timer_t *t)
 		char comm[18]; memcpy(comm, p->p_comm, 17); comm[17] = 0;
 		lv_table_set_cell_value_fmt(am_table, i + 1, 0, "%d", p->p_pid);
 		lv_table_set_cell_value(am_table, i + 1, 1, comm[0] ? comm : "kernel_task");
-		lv_table_set_cell_value_fmt(am_table, i + 1, 2, "%c", st[(unsigned)p->p_stat < 6 ? p->p_stat : 0]);
-		lv_table_set_cell_value_fmt(am_table, i + 1, 3, "%d", ppid);
-		lv_table_set_cell_value_fmt(am_table, i + 1, 4, "%d", p->p_priority);
+		lv_table_set_cell_value(am_table, i + 1, 2, proc_kind(p->p_pid));
+		lv_table_set_cell_value_fmt(am_table, i + 1, 3, "%c", st[(unsigned)p->p_stat < 6 ? p->p_stat : 0]);
+		lv_table_set_cell_value_fmt(am_table, i + 1, 4, "%d", ppid);
+		lv_table_set_cell_value_fmt(am_table, i + 1, 5, "%d", p->p_priority);
 	}
 	free(buf);
 	long long freep = num_sysctl("vm.page_free_count"), psz = num_sysctl("hw.pagesize"), mem = num_sysctl("hw.memsize");
@@ -380,10 +407,10 @@ static void am_build(win_t *w)
 	am_head = text(b, "", F12, 0x3c3b40); lv_obj_set_pos(am_head, 14, 8);
 	am_table = lv_table_create(b);
 	lv_obj_set_pos(am_table, 0, 30); lv_obj_set_size(am_table, w->w, w->h - 30 - 30 - 90);
-	lv_table_set_column_count(am_table, 5);
-	static const char *hd[] = { "PID", "Process", "State", "Parent", "Priority" };
-	static const int cw[] = { 70, 200, 70, 80, 90 };
-	for (int i = 0; i < 5; i++) { lv_table_set_cell_value(am_table, 0, i, hd[i]); lv_table_set_column_width(am_table, i, cw[i] * w->w / 520); }
+	lv_table_set_column_count(am_table, 6);
+	static const char *hd[] = { "PID", "Process", "Kind", "State", "Parent", "Priority" };
+	static const int cw[] = { 60, 150, 80, 66, 72, 88 };
+	for (int i = 0; i < 6; i++) { lv_table_set_cell_value(am_table, 0, i, hd[i]); lv_table_set_column_width(am_table, i, cw[i] * w->w / 520); }
 	lv_obj_set_style_text_font(am_table, F12, LV_PART_ITEMS);
 	lv_obj_set_style_pad_ver(am_table, 4, LV_PART_ITEMS);
 	lv_obj_set_style_pad_hor(am_table, 12, LV_PART_ITEMS);
@@ -405,75 +432,11 @@ static void am_build(win_t *w)
 	am_refresh(t);
 }
 
-/* ---------------------------------------------------------------- Calculator */
-static lv_obj_t *calc_disp;
-static double calc_acc, calc_cur;
-static char calc_op, calc_buf[32] = "0";
-static int calc_typing;
-static void calc_show(double v)
-{
-	if (fabs(v) < 1e15 && v == (long long)v) snprintf(calc_buf, sizeof calc_buf, "%lld", (long long)v);
-	else snprintf(calc_buf, sizeof calc_buf, "%.10g", v);
-}
-static double calc_apply(double a, char op, double b)
-{
-	switch (op) { case '+': return a + b; case '-': return a - b; case 'x': return a * b; case '/': return b ? a / b : NAN; }
-	return b;
-}
-static void calc_press(const char *k)
-{
-	if (isdigit((unsigned char)k[0]) || k[0] == '.') {
-		if (!calc_typing) { strcpy(calc_buf, "0"); calc_typing = 1; }
-		if (k[0] == '.' && strchr(calc_buf, '.')) return;
-		if (strcmp(calc_buf, "0") == 0 && k[0] != '.') calc_buf[0] = 0;
-		if (strlen(calc_buf) < 12) strcat(calc_buf, k);
-		calc_cur = atof(calc_buf);
-	} else if (!strcmp(k, "AC")) { calc_acc = calc_cur = 0; calc_op = 0; calc_typing = 0; strcpy(calc_buf, "0"); }
-	else if (!strcmp(k, "+/-")) { calc_cur = -calc_cur; calc_show(calc_cur); }
-	else if (!strcmp(k, "%")) { calc_cur /= 100; calc_show(calc_cur); }
-	else if (!strcmp(k, "=")) { if (calc_op) { calc_cur = calc_apply(calc_acc, calc_op, calc_cur); calc_op = 0; calc_show(calc_cur); } calc_typing = 0; }
-	else { if (calc_op && calc_typing) { calc_cur = calc_apply(calc_acc, calc_op, calc_cur); calc_show(calc_cur); } calc_acc = calc_cur; calc_op = k[0]; calc_typing = 0; }
-	lv_label_set_text(calc_disp, calc_buf);
-}
-static void calc_cb(lv_event_t *e) { calc_press(lv_event_get_user_data(e)); }
-static void calc_key(win_t *w, unsigned c)
-{
-	(void)w;
-	char k[2] = { (char)c, 0 };
-	if (isdigit(c) || c == '.' || c == '+' || c == '-' || c == '/' || c == '%') calc_press(k);
-	else if (c == '*' || c == 'x') calc_press("x");
-	else if (c == '=' || c == 13) calc_press("=");
-	else if (c == 27 || c == 'c') calc_press("AC");
-}
-static void calc_build(win_t *w)
-{
-	lv_obj_t *b = w->body;
-	calc_disp = text(b, "0", F48, 0xffffff);
-	lv_obj_set_width(calc_disp, w->w - 28); lv_obj_set_style_text_align(calc_disp, LV_TEXT_ALIGN_RIGHT, 0);
-	lv_obj_set_pos(calc_disp, 14, 14);
-	static const char *keys[] = { "AC", "+/-", "%", "/", "7", "8", "9", "x", "4", "5", "6", "-", "1", "2", "3", "+", "0", ".", "=" };
-	int bw = 48, gap = 8, x0 = 12, y0 = 82;
-	for (int i = 0, r = 0, c = 0; i < 19; i++) {
-		int wide = !strcmp(keys[i], "0");
-		uint32_t col = i < 3 ? 0xa5a5a5 : (c == 3 || !strcmp(keys[i], "=")) ? 0xff9f0a : 0x3a3a3c;
-		lv_obj_t *k = box(b, x0 + c * (bw + gap), y0 + r * (bw + gap), wide ? bw * 2 + gap : bw, bw, col, LV_OPA_COVER, LV_RADIUS_CIRCLE);
-		lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE);
-		lv_obj_set_style_bg_color(k, lv_color_lighten(C(col), 60), LV_STATE_PRESSED);
-		const char *lbl = !strcmp(keys[i], "x") ? "\xc3\x97" : !strcmp(keys[i], "/") ? "\xc3\xb7" : keys[i];
-		lv_obj_t *l = text(k, keys[i], i < 3 ? F16 : F20, i < 3 ? 0x000000 : 0xffffff);
-		(void)lbl;
-		if (wide) lv_obj_align(l, LV_ALIGN_LEFT_MID, 19, 0); else lv_obj_center(l);
-		lv_obj_add_event_cb(k, calc_cb, LV_EVENT_CLICKED, (void *)keys[i]);
-		c += wide ? 2 : 1;
-		if (c >= 4) { c = 0; r++; }
-	}
-	w->on_key = calc_key;
-}
-
 /* ---------------------------------------------------------------- Finder: the file system XNU mounted */
 static lv_obj_t *fi_list, *fi_path;
 static char fi_cwd[256] = "/";
 static void fi_load(const char *dir);
+static void app_launch_bundle(const char *bundle);
 static void fi_click(lv_event_t *e)
 {
 	const char *name = lv_event_get_user_data(e);
@@ -481,7 +444,9 @@ static void fi_click(lv_event_t *e)
 	if (!strcmp(name, "..")) { strcpy(p, fi_cwd); char *s = strrchr(p, '/'); if (s && s != p) *s = 0; else strcpy(p, "/"); }
 	else snprintf(p, sizeof p, "%s%s%s", fi_cwd, strcmp(fi_cwd, "/") ? "/" : "", name);
 	struct stat st;
-	if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) fi_load(p);
+	size_t pl = strlen(p);
+	if (pl > 4 && !strcmp(p + pl - 4, ".app")) app_launch_bundle(p);
+	else if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) fi_load(p);
 }
 static void fi_side(lv_event_t *e) { fi_load(lv_event_get_user_data(e)); }
 static int fi_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
@@ -507,7 +472,9 @@ static void fi_load(const char *dir)
 		if (isdir) snprintf(label, sizeof label, "%s", names[i]);
 		else if (st.st_size >= 1 << 20) snprintf(label, sizeof label, "%s   %.1f MB", names[i], st.st_size / 1048576.0);
 		else snprintf(label, sizeof label, "%s   %lld KB", names[i], (long long)(st.st_size + 1023) / 1024);
-		lv_obj_t *bt = lv_list_add_button(fi_list, isdir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_FILE, label);
+		size_t nl = strlen(names[i]);
+		int isapp = nl > 4 && !strcmp(names[i] + nl - 4, ".app");
+		lv_obj_t *bt = lv_list_add_button(fi_list, isapp ? LV_SYMBOL_PLAY : isdir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_FILE, label);
 		lv_obj_set_style_text_font(bt, F12, 0);
 		lv_obj_set_style_pad_ver(bt, 5, 0);
 		lv_obj_t *ic = lv_obj_get_child(bt, 0);
@@ -520,7 +487,7 @@ static void fi_build(win_t *w)
 	lv_obj_t *b = w->body;
 	lv_obj_t *side = box(b, 0, 0, 130, w->h - 30, 0xe8e6ec, LV_OPA_COVER, 0);
 	lv_obj_t *t = text(side, "Favorites", F12, 0x8e8e93); lv_obj_set_pos(t, 14, 10);
-	static const char *fav[] = { "/", "/bin", "/usr/bin", "/sbin", "/etc", "/tmp", "/dev" };
+	static const char *fav[] = { "/Applications", "/", "/bin", "/usr/bin", "/etc", "/tmp", "/dev" };
 	for (int i = 0; i < 7; i++) {
 		lv_obj_t *r = box(side, 6, 32 + i * 26, 118, 24, 0xd5d3da, LV_OPA_TRANSP, 6);
 		lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
@@ -678,6 +645,173 @@ static void sk_build(win_t *w)
 	}
 }
 
+
+/* ---------------------------------------------------------------- the window server: apps in their own processes */
+typedef struct client {
+	int fd, pid, w, h, dead;
+	win_t *win;
+	lv_obj_t *img;
+	lv_image_dsc_t dsc;
+	uint32_t *px;
+	uint8_t *buf; size_t n, cap;
+	struct app_entry *app;
+	struct client *next;
+} client_t;
+typedef struct app_entry { const char *name, *bundle; client_t *c; lv_obj_t *dot; } app_entry_t;
+static app_entry_t apps[] = { { "Calculator", "/Applications/Calculator.app", 0, 0 }, { "Life", "/Applications/Life.app", 0, 0 } };
+static client_t *clients;
+static int cascade;
+
+static void ws_send(client_t *c, uint32_t type, const void *p, uint32_t len)
+{
+	struct ws_hdr h = { type, len };
+	if (write(c->fd, &h, sizeof h) < 0) return;
+	if (len) write(c->fd, p, len);
+}
+static void client_ev(lv_event_t *e)
+{
+	client_t *c = lv_event_get_user_data(e);
+	lv_point_t p; lv_indev_get_point(lv_indev_active(), &p);
+	lv_area_t a; lv_obj_get_coords(c->img, &a);
+	lv_event_code_t code = lv_event_get_code(e);
+	struct kwfb_event ev = { KWFB_EV_MOUSE, 0, p.x - a.x1, p.y - a.y1, (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) ? 0u : 1u };
+	ws_send(c, WS_EVENT, &ev, sizeof ev);
+}
+static void client_key(win_t *w, unsigned code)
+{
+	client_t *c = w->ud;
+	struct kwfb_event ev = { KWFB_EV_KEY_DOWN, (uint16_t)code, 0, 0, 0 };
+	ws_send(c, WS_EVENT, &ev, sizeof ev);
+}
+static void client_close(win_t *w) { client_t *c = w->ud; ws_send(c, WS_QUIT, NULL, 0); }
+
+static void client_window(client_t *c, const struct ws_hello *he)
+{
+	c->w = (int)he->w; c->h = (int)he->h;
+	c->px = calloc((size_t)c->w * c->h, 4);
+	c->dsc.header.magic = LV_IMAGE_HEADER_MAGIC; c->dsc.header.cf = LV_COLOR_FORMAT_XRGB8888;
+	c->dsc.header.w = c->w; c->dsc.header.h = c->h; c->dsc.header.stride = c->w * 4;
+	c->dsc.data_size = (uint32_t)c->w * c->h * 4; c->dsc.data = (const uint8_t *)c->px;
+	char *title = strndup(he->title, sizeof he->title);
+	int x = 90 + (cascade % 5) * 36, y = 60 + (cascade % 5) * 28; cascade++;
+	if (c->app && !strcmp(c->app->name, "Life")) { x = 420; y = 70; }
+	win_t *w = window(title, x, y, c->w + 2, c->h + 31, (he->flags & WS_DARK) ? 1 : 0);
+	w->dark = 2;   /* fixed size */
+	w->ud = c; w->on_key = client_key; w->on_close = client_close;
+	w->dot = c->app ? c->app->dot : NULL;
+	c->img = lv_image_create(w->body);
+	lv_image_set_src(c->img, &c->dsc);
+	lv_obj_set_pos(c->img, 0, 0);
+	lv_obj_add_flag(c->img, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_event_cb(c->img, client_ev, LV_EVENT_PRESSED, c);
+	lv_obj_add_event_cb(c->img, client_ev, LV_EVENT_PRESSING, c);
+	lv_obj_add_event_cb(c->img, client_ev, LV_EVENT_RELEASED, c);
+	lv_obj_add_event_cb(c->img, client_ev, LV_EVENT_PRESS_LOST, c);
+	c->win = w;
+	win_open(w);
+}
+
+static void client_gone(client_t *c)
+{
+	if (c->win) {
+		win_t *w = c->win;
+		if (focused == w) set_focus(NULL);
+		if (w->dot) lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
+		for (int i = 0; i < nwins; i++) if (wins[i] == w) { wins[i] = wins[--nwins]; break; }
+		lv_obj_delete(w->obj);
+		free(w);
+	}
+	if (c->app) c->app->c = NULL;
+	close(c->fd); free(c->px); free(c->buf);
+	c->dead = 1;
+}
+
+static void client_pump(client_t *c)
+{
+	for (int rounds = 0; rounds < 64; rounds++) {
+		if (c->cap - c->n < 65536) { c->cap = c->cap * 2 + 65536; c->buf = realloc(c->buf, c->cap); }
+		ssize_t k = read(c->fd, c->buf + c->n, c->cap - c->n);
+		if (k == 0) { client_gone(c); return; }
+		if (k < 0) break;
+		c->n += (size_t)k;
+	}
+	size_t off = 0;
+	while (c->n - off >= sizeof(struct ws_hdr)) {
+		struct ws_hdr h; memcpy(&h, c->buf + off, sizeof h);
+		if (c->n - off - sizeof h < h.len) { if (c->cap < h.len + 2 * sizeof h) { c->cap = h.len + 65536; c->buf = realloc(c->buf, c->cap); } break; }
+		const uint8_t *b = c->buf + off + sizeof h;
+		if (h.type == WS_HELLO && !c->win && h.len >= sizeof(struct ws_hello)) client_window(c, (const struct ws_hello *)b);
+		else if (h.type == WS_DAMAGE && c->win && h.len >= sizeof(struct ws_damage)) {
+			struct ws_damage d; memcpy(&d, b, sizeof d);
+			if (d.x + d.w <= (uint32_t)c->w && d.y + d.h <= (uint32_t)c->h && h.len >= sizeof d + d.w * d.h * 4) {
+				for (uint32_t y = 0; y < d.h; y++) memcpy(c->px + (d.y + y) * c->w + d.x, b + sizeof d + (size_t)y * d.w * 4, d.w * 4);
+				lv_area_t a; lv_obj_get_coords(c->img, &a);
+				lv_area_t r = { a.x1 + (int)d.x, a.y1 + (int)d.y, a.x1 + (int)(d.x + d.w) - 1, a.y1 + (int)(d.y + d.h) - 1 };
+				lv_image_cache_drop(&c->dsc);
+				lv_obj_invalidate_area(c->img, &r);
+			}
+		}
+		off += sizeof h + h.len;
+	}
+	memmove(c->buf, c->buf + off, c->n - off); c->n -= off;
+}
+
+static void clients_pump(void)
+{
+	for (client_t **pp = &clients; *pp;) {
+		client_t *c = *pp;
+		if (!c->dead) client_pump(c);
+		if (c->dead) { *pp = c->next; free(c); } else pp = &c->next;
+	}
+}
+
+/* sleep until input from an app or the next LVGL timer, whichever comes first */
+static void wait_clients(int ms)
+{
+	struct pollfd p[16]; int n = 0;
+	for (client_t *c = clients; c && n < 16; c = c->next) if (!c->dead) { p[n].fd = c->fd; p[n].events = POLLIN; p[n].revents = 0; n++; }
+	poll(p, n, ms);
+}
+static void app_launch(app_entry_t *app, const char *bundle)
+{
+	if (app && app->c) { if (app->c->win) win_open(app->c->win); return; }
+	const char *b = strrchr(bundle, '/'); b = b ? b + 1 : bundle;
+	char name[64]; snprintf(name, sizeof name, "%.*s", (int)(strlen(b) - 4), b);
+	char exe[512]; snprintf(exe, sizeof exe, "%s/Contents/MacOS/%s", bundle, name);
+	int sv[2];
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0) { perror("desktop: socketpair"); return; }
+	int big = 1 << 20;   /* a window's worth of pixels in flight; the default (8 KB) stalls every damage */
+	setsockopt(sv[0], SOL_SOCKET, SO_RCVBUF, &big, sizeof big); setsockopt(sv[0], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
+	setsockopt(sv[1], SOL_SOCKET, SO_RCVBUF, &big, sizeof big); setsockopt(sv[1], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
+	pid_t pid = fork();
+	if (pid == 0) {
+		dup2(sv[1], 3);
+		for (int fd = 4; fd < 64; fd++) close(fd);
+		setenv("WS_FD", "3", 1);
+		/* Info.plist's LSArchitecturePriority: x86_64 first → run the universal binary's x86_64 slice (arch(1)) */
+		char plist[600], buf[2048] = ""; snprintf(plist, sizeof plist, "%s/Contents/Info.plist", bundle);
+		FILE *f = fopen(plist, "r"); if (f) { buf[fread(buf, 1, sizeof buf - 1, f)] = 0; fclose(f); }
+		const char *pri = strstr(buf, "LSArchitecturePriority"), *want = getenv("DESKTOP_ARCH");
+		int x86 = want ? !strcmp(want, "x86_64") : pri && strstr(pri, "<string>") && !strncmp(strstr(pri, "<string>") + 8, "x86_64", 6);
+		if (x86) execl("/bin/arch", "arch", "-x86_64", exe, (char *)NULL);
+		execl(exe, name, (char *)NULL);
+		_exit(127);
+	}
+	close(sv[1]);
+	fcntl(sv[0], F_SETFL, fcntl(sv[0], F_GETFL) | O_NONBLOCK);
+	client_t *c = calloc(1, sizeof *c);
+	c->fd = sv[0]; c->pid = pid; c->app = app; c->next = clients; clients = c;
+	if (app) app->c = c;
+	printf("desktop: launched %s (pid %d)\n", exe, pid); fflush(stdout);
+}
+static void app_launch_bundle(const char *bundle)
+{
+	for (unsigned i = 0; i < sizeof apps / sizeof *apps; i++) if (!strcmp(apps[i].bundle, bundle)) { app_launch(&apps[i], bundle); return; }
+	app_launch(NULL, bundle);
+}
+static void dock_app_cb(lv_event_t *e);
+static void bounce(lv_obj_t *icon);
+
 /* ---------------------------------------------------------------- menu bar, dock, cursor */
 static void clock_tick(lv_timer_t *t)
 {
@@ -690,15 +824,24 @@ static void clock_tick(lv_timer_t *t)
 static void dock_cb(lv_event_t *e)
 {
 	win_t *w = lv_event_get_user_data(e);
-	lv_obj_t *icon = lv_event_get_current_target(e);
-	lv_anim_t a; lv_anim_init(&a);                          /* the bounce */
+	bounce(lv_event_get_current_target(e));
+	win_open(w);
+}
+
+static void bounce(lv_obj_t *icon)
+{
+	lv_anim_t a; lv_anim_init(&a);
 	lv_anim_set_var(&a, icon); lv_anim_set_exec_cb(&a, anim_y);
 	lv_anim_set_values(&a, 8, -6); lv_anim_set_duration(&a, 150); lv_anim_set_playback_duration(&a, 220);
 	lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
 	lv_anim_start(&a);
-	win_open(w);
 }
-
+static void dock_app_cb(lv_event_t *e)
+{
+	app_entry_t *app = lv_event_get_user_data(e);
+	bounce(lv_event_get_current_target(e));
+	app_launch(app, app->bundle);
+}
 static lv_obj_t *dock_icon(lv_obj_t *dock, int i, uint32_t c1, uint32_t c2, const char *glyph, const lv_font_t *f, uint32_t gc, win_t *w)
 {
 	lv_obj_t *ic = box(dock, 10 + i * 58, 8, 48, 48, c1, LV_OPA_COVER, 12);
@@ -708,10 +851,10 @@ static lv_obj_t *dock_icon(lv_obj_t *dock, int i, uint32_t c1, uint32_t c2, cons
 	lv_obj_set_style_image_recolor_opa(ic, 0, 0);
 	lv_obj_set_style_bg_color(ic, lv_color_darken(C(c1), 40), LV_STATE_PRESSED);
 	lv_obj_t *g = text(ic, glyph, f, gc); lv_obj_center(g);
-	lv_obj_add_event_cb(ic, dock_cb, LV_EVENT_CLICKED, w);
-	w->dot = box(dock, 10 + i * 58 + 22, 60, 4, 4, 0xffffff, LV_OPA_80, 2);
-	lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
-	return ic;
+	lv_obj_t *dot = box(dock, 10 + i * 58 + 22, 60, 4, 4, 0xffffff, LV_OPA_80, 2);
+	lv_obj_add_flag(dot, LV_OBJ_FLAG_HIDDEN);
+	if (w) { lv_obj_add_event_cb(ic, dock_cb, LV_EVENT_CLICKED, w); w->dot = dot; }
+	return dot;
 }
 
 static lv_image_dsc_t cursor_dsc;
@@ -785,27 +928,31 @@ int main(int argc, char **argv)
 	/* windows */
 	win_t *about = window("About This Mac", 300, 120, 460, 260, 0); about_build(about);
 	win_t *am = window("Activity Monitor", 470, 80, 520, 380, 0); am_build(am);
-	win_t *calc = window("Calculator", 60, 70, 232, 384, 1); calc->dark = 2; calc_build(calc);
 	win_t *fi = window("Finder", 120, 110, 560, 330, 0); fi_build(fi);
 	win_t *term = window("Terminal", 230, 160, TCOLS * 8 + 20, TROWS * 17 + 30 + 18, 1); term_build(term);
 	win_t *sk = window("Sketch", 330, 60, 420, 330, 0); sk_build(sk);
 
 	/* dock */
-	int nd = 6, dw = 10 + nd * 58;
+	int nd = 7, dw = 10 + nd * 58;
 	lv_obj_t *dock = box(scr, (W - dw) / 2, H - 76, dw, 68, 0xffffff, 70, 20);
 	lv_obj_set_style_border_width(dock, 1, 0); lv_obj_set_style_border_color(dock, C(0xffffff), 0); lv_obj_set_style_border_opa(dock, 90, 0);
 	dock_icon(dock, 0, 0x5ac8fa, 0x1e6fd9, LV_SYMBOL_DIRECTORY, F28, 0xffffff, fi);
 	dock_icon(dock, 1, 0x3a3a3c, 0x111113, ">_", F20, 0x34c759, term);
 	dock_icon(dock, 2, 0x2c2c2e, 0x0a0a0c, LV_SYMBOL_LIST, F28, 0x34c759, am);
-	dock_icon(dock, 3, 0xffb340, 0xff8a00, "=", F28, 0xffffff, calc);
-	dock_icon(dock, 4, 0xa78bfa, 0x6d28d9, LV_SYMBOL_EDIT, F28, 0xffffff, sk);
-	dock_icon(dock, 5, 0xd1d1d6, 0x8e8e93, "i", F28, 0xffffff, about);
+	apps[0].dot = dock_icon(dock, 3, 0xffb340, 0xff8a00, "=", F28, 0xffffff, NULL);
+	lv_obj_add_event_cb(lv_obj_get_child(dock, -2), dock_app_cb, LV_EVENT_CLICKED, &apps[0]);
+	apps[1].dot = dock_icon(dock, 4, 0x34c759, 0x0f6b38, LV_SYMBOL_SHUFFLE, F28, 0xffffff, NULL);
+	lv_obj_add_event_cb(lv_obj_get_child(dock, -2), dock_app_cb, LV_EVENT_CLICKED, &apps[1]);
+	dock_icon(dock, 5, 0xa78bfa, 0x6d28d9, LV_SYMBOL_EDIT, F28, 0xffffff, sk);
+	dock_icon(dock, 6, 0xd1d1d6, 0x8e8e93, "i", F28, 0xffffff, about);
 
 	for (int i = 1; i < argc; i++)
 		if (!strcmp(argv[i], "--open") && i + 1 < argc) {
 			char *list = strdup(argv[++i]);
 			for (char *tok = strtok(list, ","); tok; tok = strtok(NULL, ",")) {
-				win_t *w = !strcmp(tok, "about") ? about : !strcmp(tok, "activity") ? am : !strcmp(tok, "calc") ? calc :
+				if (!strcmp(tok, "calculator") || !strcmp(tok, "calc")) { app_launch(&apps[0], apps[0].bundle); continue; }
+				if (!strcmp(tok, "life")) { app_launch(&apps[1], apps[1].bundle); continue; }
+				win_t *w = !strcmp(tok, "about") ? about : !strcmp(tok, "activity") ? am :
 				    !strcmp(tok, "finder") ? fi : !strcmp(tok, "terminal") ? term : !strcmp(tok, "sketch") ? sk : NULL;
 				if (w) win_open(w);
 			}
@@ -813,10 +960,23 @@ int main(int argc, char **argv)
 	lv_timer_handler();
 	printf("desktop: %ux%u, first frame in %.0f ms\n", W, H, tick_ms() - t0);
 	fflush(stdout);
+	int stats = getenv("DESKTOP_STATS") != NULL;
+	double st_t0 = tick_ms(), st_pump = 0, st_lv = 0, st_sleep = 0; int st_n = 0;
 	for (;;) {
+		double a = stats ? tick_ms() : 0;
 		pump_input();
+		clients_pump();
+		double b = stats ? tick_ms() : 0;
 		uint32_t next = lv_timer_handler();
+		double c = stats ? tick_ms() : 0;
 		if (next > 10) next = 10;
-		if (mq_t == mq_h) usleep(next * 1000);
+		if (mq_t == mq_h) wait_clients((int)next);
+		if (stats) {
+			st_pump += b - a; st_lv += c - b; st_sleep += tick_ms() - c; st_n++;
+			if (tick_ms() - st_t0 > 3000) {
+				printf("desktop: %d loops in %.0f ms: clients %.0f ms, lvgl %.0f ms, sleep %.0f ms\n", st_n, tick_ms() - st_t0, st_pump, st_lv, st_sleep);
+				fflush(stdout); st_t0 = tick_ms(); st_pump = st_lv = st_sleep = 0; st_n = 0;
+			}
+		}
 	}
 }

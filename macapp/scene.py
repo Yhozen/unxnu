@@ -4,7 +4,7 @@
 # Scripted input for the desktop (kwfb events, times in ms after the first frame): scene.py NAME [--open]
 import json, math, sys
 W, H = 1024, 640
-DOCKX = (W - (10 + 6 * 58)) // 2
+DOCKX = (W - (10 + 7 * 58)) // 2
 def dock(i): return DOCKX + 10 + i * 58 + 24, H - 76 + 8 + 24
 ev, t = [], 800
 def mv(x, y, b=0, dt=40):
@@ -21,7 +21,7 @@ def wait(ms):
 def shot(dt=300):
     global t; t += dt; ev.append({"at": t, "shot": True})
 name = sys.argv[1]
-opens = {"tour": "about,activity", "quick": "finder,activity,about"}
+opens = {"tour": "about,activity", "quick": "finder,activity,about", "apps": "activity,calculator,life", "calc": "calculator", "life": "life"}
 if "--open" in sys.argv: print(opens.get(name, "about")); sys.exit()
 if name == "tour":
     shot(600)
@@ -36,4 +36,13 @@ if name == "tour":
     for i in range(70): mv(530 + 110 * math.cos(i / 11), 250 + 70 * math.sin(i / 11), 1, 18)
     mv(530, 250, 0); shot(700)
     glide(530, 250, *dock(2)); click(*dock(2)); shot(1500)
+if name == "apps":
+    wait(2500); shot(0)
+    typ("6*7="); shot(900)
+    click(*dock(2)); wait(2500); shot(0)
+if name == "calc":
+    wait(1500); typ("6*7="); shot(1500)
+    click(90 + 1 + 12 + 24, 60 + 31 + 82 + 2 * 56 + 24); click(90 + 1 + 12 + 3 * 56 + 24, 60 + 31 + 82 + 3 * 56 + 24); shot(1500)
+if name == "life":
+    wait(16000); shot(0)
 print(json.dumps(ev))
