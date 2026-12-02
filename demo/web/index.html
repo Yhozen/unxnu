@@ -31,7 +31,8 @@ button:hover { border-color:var(--accent); } button[disabled] { opacity:.45; cur
 button b { display:block; font:600 13px ui-monospace, monospace; }
 button .t { color:var(--muted); }
 .tag { display:inline-block; font:600 11px ui-monospace, monospace; padding:0 6px; border-radius:4px; margin-left:6px; }
-.tag.a { background:#1d3a2d; color:var(--arm); } .tag.x { background:#3d2a14; color:var(--x86); }
+.tag.a { background:#1d3a2d; color:var(--arm); } .tag.l { background:#2b2140; color:#c9a7ff; }
+button.star { border-color:#c9a7ff; } .tag.x { background:#3d2a14; color:var(--x86); }
 .legal { font-size:12px; color:var(--muted); }
 .legal a { color:var(--accent); }
 </style>
@@ -42,7 +43,8 @@ button .t { color:var(--muted); }
     <h1>XNU in a tab: <span class="a">arm64</span> + <span class="x">x86-64</span> Mach-O, one kernel, in WebAssembly</h1>
     <div class="sub">Apple's open-source XNU (xnu-12377.121.6) compiled to wasm64, booting a from-source Darwin userland.
       arm64 code runs on kwemu's AArch64 front end; x86-64 Mach-Os run on Gabriel's kwemu x86 front end, with syscalls,
-      Mach IPC, signals, fork/exec and universal binaries handled by the same kernel. A Rosetta, in a browser tab.</div>
+      Mach IPC, signals, fork/exec and universal binaries handled by the same kernel. A Rosetta, in a browser tab.
+      And a third way in: <b style="color:#c9a7ff">pisetta</b>, which takes Linux x86-64 ELFs, lifts them with pisco's static lifter to C, and compiles them to arm64 Mach-Os that run on this XNU.</div>
   </div>
 </header>
 <main>
@@ -65,6 +67,7 @@ button .t { color:var(--muted); }
     </div>
     <div class="card" id="demos">
       <h2>Try it</h2>
+      <button class="star" data-cmd="lifted"><b>pisetta: lifted Linux ELFs <span class="tag l">x86-64 ELF → arm64</span></b><span class="t">Linux x86-64 SQLite, Lua, QuickJS, CoreMark, lifted by pisco into arm64 Mach-Os; CoreMark three ways</span></button>
       <button data-cmd="tour"><b>tour</b><span class="t">The whole show, ~5 s with the JIT</span></button>
       <button data-cmd="x86hello"><b>x86hello <span class="tag x">x86-64</span></b><span class="t">cpuid, sysctl, Mach traps, mach_msg2, MIG host_info</span></button>
       <button data-cmd="uhello; arch -x86_64 uhello; arch; arch -x86_64 arch"><b>arch -x86_64 uhello <span class="tag a">arm64</span><span class="tag x">x86-64</span></b><span class="t">one universal file, the kernel picks the slice</span></button>
