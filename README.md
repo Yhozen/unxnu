@@ -41,8 +41,17 @@ What is new here, on top of LakoMoor/xnu-unkernel:
    - The *wormhole* carries gzip+base64 text out of one kernel's pipe, across the page, and into the
      other kernel's pipe. Linux's `/proc/version` is decoded on Darwin by an x86-64 Mach-O busybox.
      Darwin's `uname` and x86 `uhello` output is decoded on Linux.
+8. **Real programs, one source, three binaries, one tab: SQLite 3.50.4 and Lua 5.4.7.**
+   - `x86guest/ports/build.sh` builds each from upstream source three ways: an arm64 Mach-O and an x86-64 Mach-O
+     (lipo'd into one universal `/usr/bin/sqlite3` and `/usr/bin/lua`), and a static aarch64-linux-musl ELF.
+   - The duo page mounts the Linux ELFs into the Linux VM straight from page memory (unkernel `MemoryFs` +
+     `vm.mount('/opt/ports')`). The **sqlite ×3** and **lua ×3** buttons then run the same SQL and Lua script on
+     Linux arm64, Darwin arm64 and Darwin x86-64. All three give the same output.
+   - Found along the way: clang's default `apple-m1` CPU emits DotProd (`udot`), which kwemu does not implement
+     ("illegal hardware instruction" in SQLite's pager). `xnu-cc` now builds arm64 with
+     `-mcpu=apple-m1+nodotprod+nordm+nofp16fml+nofp16`.
 
-Everything in the guest is built from source: XNU (APSL), musl, busybox, zsh, bash, CoreMark and the
+Everything in the guest is built from source: XNU (APSL), musl, busybox, zsh, bash, SQLite, Lua, CoreMark and the
 demo programs. No macOS installer, IPSW, dyld shared cache, kernelcache or Apple binary was downloaded or used.
 
 ## Run it
@@ -52,7 +61,7 @@ cd /workspace/xnu-unkernel/demo
 node serve.mjs 8642 &                  # 127.0.0.1:8642, sends COOP/COEP (crossOriginIsolated)
 #   http://127.0.0.1:8642/             XNU page: terminal, boot timeline, JIT stats, buttons
 #   http://127.0.0.1:8642/?tour        runs the guided tour   (?jit=0 interpreter only, ?cmd=... autorun)
-#   http://127.0.0.1:8642/duo.html     Linux | Darwin side by side, "wormhole ⇄" button
+#   http://127.0.0.1:8642/duo.html     Linux | Darwin side by side, "wormhole ⇄", "sqlite ×3", "lua ×3"
 
 # headless (Node 22+, JSPI):
 node --experimental-wasm-jspi headless.mjs -k kernel/xnu-x86.wasm -i kernel/rootfs-x86.cpio \
@@ -61,10 +70,11 @@ node --experimental-wasm-jspi headless.mjs -k kernel/xnu-x86.wasm -i kernel/root
 # recorded proof (headless Chromium 156 via puppeteer-core):
 cd tools && node record.mjs --tour --video --tag tour
 node record-duo.mjs --video
+./make-proof.sh                        # re-records everything in demo/proof (about 2 min)
 ```
 
 Guest commands to try: `tour`, `arch -x86_64 zsh` (then `arch`, `uname -m`, `bash`, `exit`), `threads`,
-`arch -x86_64 threads`, `winch` (resize the window while it runs), `x86hello`, `uhello`, `arch -x86_64 uhello`, `arch; arch -x86_64 arch`,
+`arch -x86_64 threads`, `sqlite3 < /usr/share/demo/demo.sql`, `arch -x86_64 lua /usr/share/demo/demo.lua`, `winch` (resize the window while it runs), `x86hello`, `uhello`, `arch -x86_64 uhello`, `arch; arch -x86_64 arch`,
 `sigtest`, `busybox-x86_64 sha256sum /bin/zsh`, `mixpipe` (a pipeline that alternates arm64 and x86-64
 stages), `race` (CoreMark on both ISAs), and `neofetch`.
 
@@ -91,7 +101,8 @@ Steps:
   1. the kernel (with Yhozen kwemu, `--export-table`);
   2. the x86guest programs;
   3. CoreMark;
-  4. `rootfs.py --extra x86guest/root`.
+  4. SQLite + Lua (`x86guest/ports/build.sh`; sources are downloaded into `ports-src/`, sha256 in the script; `SKIP_PORTS=1` skips);
+  5. `rootfs.py --extra x86guest/root`.
 
   It writes `demo/kernel/xnu-x86.wasm` and `demo/kernel/rootfs-x86.cpio`.
 - For the Linux pane, unpack `npm pack unkernel@0.3.0-261130-3ef745b` into `linux-side/` (it is not committed).
@@ -103,7 +114,8 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | What | Number |
 |---|---|
 | xnu-x86.wasm | 11.38 MB (3.41 MB gzip -9) |
-| rootfs-x86.cpio (192 files) | 5.64 MB (2.73 MB gzip) |
+| rootfs-x86.cpio (200 files, universal shells + SQLite + Lua) | 13.56 MB (6.81 MB gzip -9) |
+| sqlite3 / lua (universal) | 2.91 MB / 0.79 MB |
 | busybox-x86_64 / coremark-x86_64 / uhello (fat) | 636 KB / 70 KB / 137 KB |
 | kernel build, full / incremental | 42 s / 60–75 s with Yhozen kwemu |
 | x86-64 musl build (1258 sources) | about 6 s |
@@ -116,6 +128,8 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | JIT during CoreMark | 104 compiles, 480 KiB code, 55 ms compiling, 0 failures |
 | `arch -x86_64 zsh` start | 0.09–0.28 s (headless, JIT) |
 | `threads` (4×20000 mutex ops + barrier) | arm64 0.05 s, x86-64 0.35 s, counter 80000/80000 |
+| `sqlite3 < demo.sql` (Chromium, duo page) | Linux ELF 0.60–0.97 s, XNU arm64 0.73–0.94 s, XNU x86-64 1.74–2.34 s |
+| `lua demo.lua` (Chromium, duo page) | Linux ELF 0.35–0.62 s, XNU arm64 0.30–0.60 s, XNU x86-64 1.80–2.47 s |
 | tour | 11.5 s interpreter, 3.6 s JIT headless, about 4 s in Chromium |
 
 The CoreMark numbers are not official scores (EEMBC acceptable-use agreement). They come from runs of 10 s or more under emulation.
@@ -126,11 +140,13 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 ## Proof (demo/proof/)
 - `headless-boot.log`: full boot plus uname, arch hops, sigtest (5/5 pass) and date, with timestamps.
 - `tour-01/02.png`, `tour.mp4`, `tour-terminal.txt`: guided tour in Chromium, JIT on.
-- `reel-01..10.png`, `reel.mp4` (36 s), `reel-terminal.txt`: export, uname, x86hello, uhello, arch,
-  mixpipe, sigtest, race, neofetch.
-- `duo-01..06.png`, `duo.mp4`, `duo-{linux,darwin}-terminal.txt`: Linux and Darwin in one tab.
+- `reel-01..16.png`, `reel.mp4` (43 s), `reel-terminal.txt`: uname, x86hello, uhello, arch, `arch -x86_64 zsh`,
+  threads, sqlite3, lua, mixpipe, sigtest, race, neofetch.
+- `duo-01..08.png`, `duo.mp4`, `duo-{linux,darwin}-terminal.txt`: Linux and Darwin in one tab.
+  - SQLite and Lua on Linux arm64 ELF, Darwin arm64 and Darwin x86-64, same output (`duo-07.png`).
   - The same sha256 on both (`seq 1 20000|grep 7|sha256sum` → `12e7ce86…`, matching the host).
   - The wormhole in both directions.
+- `tty-probe.txt`: ^C (`$?`=130), ^Z + `jobs` + `kill %1`, and a live resize (3 SIGWINCH, 129×43) in Chromium.
 - `../../logs-coremark-*.txt`: the CoreMark runs.
 
 ## How the earlier projects compare
@@ -154,6 +170,10 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 - Syscalls that return EJUSTRETURN leave `rax` equal to `rdi`.
 - If posix_spawn rejects a CPU preference, it returns 0 instead of EBADARCH. `arch` works around this.
 - `clear` does not exist in the guest.
+- XNU's `time` reports everything as system time (user 0.00 s): thread time on wasm is not split into user and system.
+- SQLite is built with `SQLITE_THREADSAFE=0` and no extension loading (no dlopen).
+- The arm64 shells and busybox were built before the `-mcpu` fix. An objdump scan finds no
+  udot/sdot/sqrdml*/fmlal/fcmla in them, so they were not rebuilt.
 - The terminal size comes from the page (`ESC ] kw;R;C BEL`). The headless runner doesn't send it, so headless stays at 80×24.
 - Darwin's busybox `uname -a` prints "GNU/Linux" as the OS field, because it is a busybox compile-time string.
 - The duo page uses the npm package's *prebuilt* Linux. The two kernels share no memory or devices. The
@@ -171,6 +191,8 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 | bash | GPL-3.0 |
 | kwemu / Yhozen unkernel | GPL-2.0-or-later (SDK/page MIT) |
 | npm unkernel | MIT AND GPL-2.0-only (not redistributed here) |
+| SQLite | public domain |
+| Lua | MIT |
 | CoreMark | Apache-2.0 plus the EEMBC acceptable-use agreement |
 | xterm.js | MIT (vendored with LICENSE) |
 | puppeteer-core | Apache-2.0 |

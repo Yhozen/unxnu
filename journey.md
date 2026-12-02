@@ -259,3 +259,6 @@ bsd/dev/wasm/kern_machdep.c):
 - tour.zsh step 7b (SQLite + Lua, both slices), index.html "SQLite + Lua" button, reel adds threads/sqlite/lua.
 - make-proof.sh: 2m06s; reel 168 frames / 43.4 s; duo-07 shows sqlite+lua on Linux ELF and Darwin arm64/x86-64. tty-probe still green (^C 130, ^Z, 3 SIGWINCH, 129x43).
 - tour timings in Chromium: lua arm64 0.30 s, x86-64 1.91 s. rootfs-x86.cpio now 12.93 MiB.
+
+## 2026-12-02 13:33 -03 — README: feature 8 (SQLite/Lua x3), sizes, licenses
+- objdump scan: zsh, bash, busybox (arm64) contain 0 DotProd/RDM/FHM/FCMA instructions; no rebuild needed.
