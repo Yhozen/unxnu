@@ -1,0 +1,17 @@
+[   0.29] [first prompt]
+[  11.17] Total time (secs): 10.847000
+[  11.17] Iterations/Sec   : 2396.976122
+[  11.17] seedcrc          : 0xe9f5
+[  11.17] Correct operation validated. See README.md for run and reporting rules.
+[  11.17] [done in 10.89s: coremark-arm64 0x0 0x0 0x66 26000 | grep -E "Iterations/Sec|Total time|seedcrc|Correct"]
+[  21.78] Total time (secs): 10.575000
+[  21.78] Iterations/Sec   : 283.687943
+[  21.78] seedcrc          : 0xe9f5
+[  21.78] Correct operation validated. See README.md for run and reporting rules.
+[  21.79] [done in 10.61s: coremark-x86_64 0x0 0x0 0x66 3000 | grep -E "Iterations/Sec|Total time|seedcrc|Correct"]
+[  32.21] Total time (secs): 10.400999
+[  32.21] Iterations/Sec   : 1346.024420
+[  32.21] seedcrc          : 0xe9f5
+[  32.21] Correct operation validated. See README.md for run and reporting rules.
+[  32.21] [done in 10.43s: coremark-lifted 0x0 0x0 0x66 14000 | grep -E "Iterations/Sec|Total time|seedcrc|Correct"]
+[  32.21] [jit on: 179 compiles, 1243 KiB, 80 ms compiling, 28 frees, 0 failures]

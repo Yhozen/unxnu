@@ -319,3 +319,8 @@ bsd/dev/wasm/kern_machdep.c):
   - CoreMark three ways, with bars.
 - Measured headless: emulated x86 260.6, pisco-lifted 1081.1, native arm64 2010.1 it/s, all seedcrc 0xe9f5. Lifted is 4.1× the emulated x86 and 54% of native.
 - rt_cpuid no longer reports SSE4.1/4.2 (the lifter lacks blendv/round), so runtime-dispatching code takes SSE2 paths.
+
+## 2026-12-02 14:24 -03 — validated (>=10 s) CoreMark three ways, one XNU boot (demo/proof/coremark-3way.log)
+- native arm64 2397.0 it/s; x86-64 Mach-O on kwemu x86 283.7; Linux x86-64 ELF lifted by pisco 1346.0. All "Correct operation validated", seedcrc 0xe9f5.
+- Lifted = 4.7× the emulated x86 and 56% of native.
+- Tour step 9 shows pisetta; the page has a "pisetta: lifted Linux ELFs" button (runs /usr/bin/lifted).
