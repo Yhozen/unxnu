@@ -68,6 +68,7 @@ button .t { color:var(--muted); }
       <button data-cmd="tour"><b>tour</b><span class="t">The whole show, ~5 s with the JIT</span></button>
       <button data-cmd="x86hello"><b>x86hello <span class="tag x">x86-64</span></b><span class="t">cpuid, sysctl, Mach traps, mach_msg2, MIG host_info</span></button>
       <button data-cmd="uhello; arch -x86_64 uhello; arch; arch -x86_64 arch"><b>arch -x86_64 uhello <span class="tag a">arm64</span><span class="tag x">x86-64</span></b><span class="t">one universal file, the kernel picks the slice</span></button>
+      <button data-cmd="arch -x86_64 zsh"><b>arch -x86_64 zsh <span class="tag x">x86-64</span></b><span class="t">an x86-64 shell; its universal children stay x86-64 (type exit to leave)</span></button>
       <button data-cmd="sigtest"><b>sigtest <span class="tag x">x86-64</span></b><span class="t">handlers, siglongjmp, SIGCHLD, EINTR</span></button>
       <button data-cmd="mixpipe"><b>mixed pipeline</b><span class="t">x86 | arm64 | x86 in one shell pipeline</span></button>
       <button data-cmd="race"><b>CoreMark race</b><span class="t">same source, both ISAs</span></button>

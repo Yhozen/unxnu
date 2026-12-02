@@ -11,4 +11,10 @@ for p in uhello arch; do
   $LLVM/llvm-lipo -create $p.arm64 $p.x86_64 -output $p
 done
 mkdir -p ../root/usr/bin && cp uhello uhello.x86_64 ../root/usr/bin/ && mkdir -p ../root/bin && cp arch ../root/bin/arch
-file uhello arch
+# the shells and busybox as universal binaries, when both builds exist (xu/scripts/build-userland.py, XNU_ARCH=x86_64)
+A=/workspace/xnu-unkernel/xu/build/guest-ports X=/workspace/xnu-unkernel/xu/build/guest-ports-x86_64
+for p in zsh/Src/zsh bash/bash busybox/busybox; do
+  [ -x $A/$p ] && [ -x $X/$p ] || continue
+  $LLVM/llvm-lipo -create $A/$p $X/$p -output ../root/bin/${p##*/}
+done
+file uhello arch ../root/bin/*

@@ -180,3 +180,13 @@ bsd/dev/wasm/kern_machdep.c):
 - Note: busybox uname -a on Darwin says "GNU/Linux" as its OS field (a busybox compile-time string), and Darwin long lines garble (no TIOCSWINSZ, zsh assumes 80 cols).
 
 ## 2026-12-02 12:50 (Santiago) — README.md written; fresh proof/headless-boot.log (prompt 0.33 s, sigtest 5/5, date 15:49 UTC)
+
+## 2026-12-02 12:53 (Santiago) — next: universal zsh/bash/busybox + sticky arch (Rosetta-like affinity)
+- xu/scripts/build-userland.py takes XNU_ARCH=x86_64 (OUT build/guest-ports-x86_64, x86 sysroot, xnu-cc-x86_64,
+  x86 builtins via zig, busybox SHA HWACCEL off, no rootfs step). This scripts the two steps that were manual before.
+  x86 build running (logs-userland-x86.txt). The arm64 build is rerunning in parallel so its sysroot picks up the sigsetjmp_tail fix (logs-userland-arm64.txt).
+- XNU: open-source fatfile_getbestarch() ignores its 'affinity' argument (Rosetta's part is closed). Implemented under
+  __wasm__: exec sets P_AFFINITY when the image is x86-64 and clears it otherwise. With the flag set, fatfile_getbestarch prefers
+  the x86-64 slice. Fork already inherits P_AFFINITY. Effect: after 'arch -x86_64 zsh', universal children run x86-64 until
+  'arch -arm64', as on an Apple-silicon Mac. Kernel rebuilt OK (945/945).
+- x86guest/universal/build.sh lipos zsh, bash and busybox into root/bin when both builds exist.

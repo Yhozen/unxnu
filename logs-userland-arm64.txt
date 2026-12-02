@@ -1,0 +1,15 @@
+guest-ports: libc
+guest-ports: builtins
+ncurses: configure
+ncurses: fallback
+ncurses: make
+ncurses: install
+zsh: configure
+zsh: make
+bash: configure
+bash: make
+busybox: make
+busybox: applets
+guest-ports: rootfs
+/workspace/xnu-unkernel/xu/build/rootfs.cpio
+EXIT 0
