@@ -19,12 +19,12 @@ wasm: 256 MiB of memory, kernel image 3004 KiB
 [PE_init_cpu]
 Darwin Kernel Version 25.4.0: Wed Dec 02 16:05:58 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_W
 ASM
-pmap_startup() init/release time: 3595 microsec
+pmap_startup() init/release time: <ptr> microsec
 vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
 VM bootstrap: 73 maps, 128 entries and 16 nodes available
 Maximum number of VM swap files: 100
 vm: "vm_compressor_mode" is 4
-VM bootstrap done: 71 maps, 109 entries and 14 nodes left
+VM bootstrap done: 71 maps, 109 entries and 12 nodes left
 standard timeslicing quantum is <ptr> us
 standard background quantum is 2500 us
 Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
@@ -90,15 +90,15 @@ localhost# time sqlite3 < /usr/share/demo/demo.sql; time arch -x86_64 sqlite3 < 
 demo.sql
 20000|866651338|2477,4954,7431,9908,12385,14862,17339,19816
 3.50.4
-sqlite3 < /usr/share/demo/demo.sql  0.00s user 0.71s system 96% cpu 0.728 total
+sqlite3 < /usr/share/demo/demo.sql  0.00s user 0.59s system 97% cpu 0.602 total
 20000|866651338|2477,4954,7431,9908,12385,14862,17339,19816
 3.50.4
-arch -x86_64 sqlite3 < /usr/share/demo/demo.sql  0.00s user 1.71s system 98% cpu 1.744 total
+arch -x86_64 sqlite3 < /usr/share/demo/demo.sql  0.00s user 1.97s system 98% cpu 2.004 total
 localhost# time lua /usr/share/demo/demo.lua; time arch -x86_64 lua /usr/share/demo/demo.lua
-Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.35 s
-lua /usr/share/demo/demo.lua  0.00s user 0.37s system 97% cpu 0.381 total
-Lua 5.4: fib(24)=46368, 3000th prime=27449, 1.75 s
-arch -x86_64 lua /usr/share/demo/demo.lua  0.00s user 1.77s system 98% cpu 1.801 total
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 0.46 s
+lua /usr/share/demo/demo.lua  0.00s user 0.47s system 97% cpu 0.486 total
+Lua 5.4: fib(24)=46368, 3000th prime=27449, 2.08 s
+arch -x86_64 lua /usr/share/demo/demo.lua  0.00s user 2.12s system 98% cpu 2.149 total
 localhost# rm -f /tmp/wh
 localhost# echo H4sIAAAAAAACAz1Oy26DMBC89ytW6gVEY9ZeGxtOlZoj7an5AMBLQkoN >> /tmp/wh
 localhost# echo IoByyreHqkouo5HmWXZhucLK06UbAlhBQicQLeGHp8D9+4PEEB3qJcwL >> /tmp/wh
@@ -118,5 +118,28 @@ WH-42
 H4sIAAAAAAAAAy3LTQ6CMBAG0D2n+Ja4kJS/AhJ23sNMZdBGOpKWWr29MXH7kncmn6ygaoumUEgU
 XLbZGWV3go8iVm7Y74x3ry+6QVjtlZE/Erv4Myz+KTtY5sOIKOQYR4dAn/AfIxZ5lTR1ZEzV6lrx
 YMioOvsClgvwkngAAAA=
+WH-49
+localhost# rm -f /tmp/wh
+localhost# echo H4sIAAAAAAACA+3XzQpBQRQH8DM3shJ1FWXhLKmbDbH10bW6JR8vMDSY >> /tmp/wh
+localhost# echo MPc2rmJp62W8lecwwsbGWv1//c/UnHNe4MwmkU4Vr2K7lym3qEhCUI+Z >> /tmp/wh
+localhost# echo iLx3fQhXma//Lx41r6X8c7lwIxcAAAAAAAAA+G0scmXfF5dsKhc7tYkT >> /tmp/wh
+localhost# echo F284DfvzkOf9QRSya9QNa5OqtbKcWL2X9sxbdQ7cY43aBawPMuCFNm7Q >> /tmp/wh
+localhost# echo eN3md3IBAAAAAAAAgL9WEVmqVf1Im+OJu82WlHa56bTDaPQAszayZwAg >> /tmp/wh
+localhost# echo AAA= >> /tmp/wh
+localhost# echo '--- w.db arrived from Linux:'; base64 -d /tmp/wh | gunzip > /tmp/w.db && arch -
+x86_64 sqlite3 /tmp/w.db "insert into hop(kernel,isa,binary) values('XNU 12377', 'x86_64', 'Mach
+-O');" && sqlite3 /tmp/w.db "insert into hop(kernel,isa,binary) values('XNU 12377', 'arm64', 'Ma
+ch-O'); select * from hop;"
+--- w.db arrived from Linux:
+1|Linux 7.3|aarch64|ELF
+2|XNU 12377|x86_64|Mach-O
+3|XNU 12377|arm64|Mach-O
+localhost# echo WH-$((6*7)); gzip -9c /tmp/w.db | base64; echo WH-$((7*7))
+WH-42
+H4sIAAAAAAAAA+3XQUrDQBQG4DdpiyupEKFGF76lQixoSuLSKnEVW9QK7mRaRjPYTMs0Qrt028t4
+jx7EczgBS9116+L/eDMw758L/I/3mS4Vv05sIUuOaI+EoCtmIqq749GG+N39fW9Tp/Zyf7f63Pwi
+NwAAAAAAAACwXV/stHxffDZKORyrfDJ14908pN1ByoPudZayW5wY1qZUb8ry1OpC2gW/q0XoLmvU
+OGQ9kyEPtXHBadXNa1U3/26u0M8BAAAAAAAA/oWg1qDjVvDce+LziyhJpC3izp0c5Wf9Q89FwSaa
+X8Yv6+xAuOzIz7T5mHPSjqS0ozzupNntD04jOs8AIAAA
 WH-49
 localhost# 

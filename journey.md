@@ -262,3 +262,8 @@ bsd/dev/wasm/kern_machdep.c):
 
 ## 2026-12-02 13:33 -03 — README: feature 8 (SQLite/Lua x3), sizes, licenses
 - objdump scan: zsh, bash, busybox (arm64) contain 0 DotProd/RDM/FHM/FCMA instructions; no rebuild needed.
+
+## 2026-12-02 13:36 -03 — "sqlite db ⇄": one database file through two kernels and three ISAs
+- duo page button + window.__duo.dbhole(): the Linux aarch64 ELF sqlite3 creates /tmp/w.db (row 1) and gzip+base64 carries it across the page. On Darwin the x86-64 Mach-O adds row 2 and the arm64 Mach-O adds row 3, then it goes back to Linux, which prints all 3 rows with `-box`.
+- Proof: duo-09.png, duo.mp4 (174 frames), duo-linux-terminal.txt. Payload 287 B → Darwin, 352 B → Linux.
+- Linux pane now gets the xterm size (vm.resize) so long lines don't wrap at 80 cols (stty size 55 96).

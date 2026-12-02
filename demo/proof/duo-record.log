@@ -1,14 +1,16 @@
-[0.67] page loaded; crossOriginIsolated=true
-[0.68] console: Failed to load resource: the server responded with a status of 404 (Not Found)
-[1.48] READY shell at 0.82 s | zsh prompt at 0.80 s
-[1.54] ports: shell at 0.82 s · /opt/ports mounted
-[2.46] both: uname -a  /  uname -a
-[6.07] both: echo hello from both kernels | sha256sum  /  echo hello from both kernels | sha256sum
-[9.68] both: seq 1 20000 | grep 7 | sha256sum  /  seq 1 20000 | grep 7 | sha256sum
-[13.32] both: uname -m  /  arch -x86_64 uhello
-[16.93] both: time sqlite3 < /opt/ports/share/demo.sql  /  time sqlite3 < /usr/share/demo/demo.sql; time arch -x86_64 sqlite3 < /usr/share/demo/demo.sql
-[24.04] both: time lua /opt/ports/share/demo.lua  /  time lua /usr/share/demo/demo.lua; time arch -x86_64 lua /usr/share/demo/demo.lua
-[31.17] wormhole
-[34.53] wormhole carried {"fromLinux":"H4sIAAAAAAACAz1Oy26DMBC89ytW6gVEY9ZeGxtOlZoj7an5AMBLQkoNIoByyreHqkouo5HmWXZh\nucLK06UbAlhBQicQLeGHp8D9+4PEEB3qJcwLNH0Vjs+AUkIKB1GSKFQZWqlR6hxV0lQ2J2JtPVU7\neePrKG8PiySDMhcO4zcoy/2z5DTP46VI02M3n5ZaNMNv2vfrP+zGaThzM4tNBMu5yWvjK9+03jPJ\nTLVEmTFcO2Y0Hp20zlIcw2uG1LptDqvWwed2+WtYgRCkLLQqtIHD9wf8PXu5A9pDUEYLAQAA","fromDarwin":"H4sIAAAAAAAAAy3LTQ6CMBAG0D2n+Ja4kJS/AhJ23sNMZdBGOpKWWr29MXH7kncmn6ygaoumUEgU\nXLbZGWV3go8iVm7Y74x3ry+6QVjtlZE/Erv4Myz+KTtY5sOIKOQYR4dAn/AfIxZ5lTR1ZEzV6lrx\nYMioOvsClgvwkngAAAA="}
-[45.68] video: 104 frames, ffmpeg exit 0 
-[45.80] done
+[0.68] page loaded; crossOriginIsolated=true
+[0.69] console: Failed to load resource: the server responded with a status of 404 (Not Found)
+[2.17] READY shell at 1.45 s | zsh prompt at 1.48 s
+[2.29] ports: shell at 1.45 s · /opt/ports mounted
+[3.20] both: uname -a  /  uname -a
+[6.84] both: echo hello from both kernels | sha256sum  /  echo hello from both kernels | sha256sum
+[10.47] both: seq 1 20000 | grep 7 | sha256sum  /  seq 1 20000 | grep 7 | sha256sum
+[14.13] both: uname -m  /  arch -x86_64 uhello
+[17.74] both: time sqlite3 < /opt/ports/share/demo.sql  /  time sqlite3 < /usr/share/demo/demo.sql; time arch -x86_64 sqlite3 < /usr/share/demo/demo.sql
+[24.87] both: time lua /opt/ports/share/demo.lua  /  time lua /usr/share/demo/demo.lua; time arch -x86_64 lua /usr/share/demo/demo.lua
+[32.01] wormhole
+[35.35] wormhole carried {"fromLinux":"H4sIAAAAAAACAz1Oy26DMBC89ytW6gVEY9ZeGxtOlZoj7an5AMBLQkoNIoByyreHqkouo5HmWXZh\nucLK06UbAlhBQicQLeGHp8D9+4PEEB3qJcwLNH0Vjs+AUkIKB1GSKFQZWqlR6hxV0lQ2J2JtPVU7\neePrKG8PiySDMhcO4zcoy/2z5DTP46VI02M3n5ZaNMNv2vfrP+zGaThzM4tNBMu5yWvjK9+03jPJ\nTLVEmTFcO2Y0Hp20zlIcw2uG1LptDqvWwed2+WtYgRCkLLQqtIHD9wf8PXu5A9pDUEYLAQAA","fromDarwin":"H4sIAAAAAAAAAy3LTQ6CMBAG0D2n+Ja4kJS/AhJ23sNMZdBGOpKWWr29MXH7kncmn6ygaoumUEgU\nXLbZGWV3go8iVm7Y74x3ry+6QVjtlZE/Erv4Myz+KTtY5sOIKOQYR4dAn/AfIxZ5lTR1ZEzV6lrx\nYMioOvsClgvwkngAAAA="}
+[38.47] dbhole
+[43.19] dbhole carried {"toDarwin":287,"toLinux":352}
+[54.09] video: 158 frames, ffmpeg exit 0 
+[54.22] done

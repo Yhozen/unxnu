@@ -31,6 +31,7 @@ let vm;
     vm.onOutput((b) => { tl.write(b); acc.linux += dec2.decode(b, { stream: true }); if (!state.linux) { seen = (seen + new TextDecoder().decode(b)).slice(-2000);
       if (/~ # /.test(seen.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''))) { state.linux = true; $('#ls').textContent = `shell at ${secs()}`; } } });
     tl.onData((s) => vm.write(s));
+    vm.resize(tl.cols, tl.rows); tl.onResize(({ cols, rows }) => vm.resize(cols, rows));
     mountPorts().catch((e) => console.log('ports mount', e.message));
   } catch (e) { $('#ls').textContent = 'error: ' + e.message; console.log('linux error', e.stack || e); }
 })();
@@ -82,4 +83,22 @@ async function wormhole() {
   return { fromLinux, fromDarwin };
 }
 window.__duo.wormhole = wormhole;
+
+// One SQLite database file, three ISAs, two kernels: Linux (aarch64 ELF) creates it, it crosses the page,
+// Darwin's x86-64 Mach-O and arm64 Mach-O each add a row, and it comes back to Linux, which reads all of it.
+const Q = (sql) => `"${sql}"`;
+async function dbhole() {
+  const lsq = '/opt/ports/bin/sqlite3';
+  const a = await capture('linux', `rm -f /tmp/w.db; ${lsq} /tmp/w.db ${Q("create table hop(n integer primary key, kernel, isa, binary); insert into hop(kernel,isa,binary) values('Linux 7.3', 'aarch64', 'ELF');")} && gzip -9c /tmp/w.db | base64`);
+  await feed('darwin', a, `echo '--- w.db arrived from Linux:'; base64 -d /tmp/wh | gunzip > /tmp/w.db && ` +
+    `arch -x86_64 sqlite3 /tmp/w.db ${Q("insert into hop(kernel,isa,binary) values('XNU 12377', 'x86_64', 'Mach-O');")} && ` +
+    `sqlite3 /tmp/w.db ${Q("insert into hop(kernel,isa,binary) values('XNU 12377', 'arm64', 'Mach-O'); select * from hop;")}`);
+  await sleep(2500);
+  const b = await capture('darwin', 'gzip -9c /tmp/w.db | base64');
+  await feed('linux', b, `echo '--- w.db came back from Darwin:'; base64 -d /tmp/wh | gunzip > /tmp/w.db && ` +
+    `${lsq} -box /tmp/w.db ${Q("select n, kernel, isa, binary from hop order by n;")}`);
+  return { toDarwin: a.length, toLinux: b.length };
+}
+window.__duo.dbhole = dbhole;
+$('#db').onclick = () => dbhole().catch((e) => console.log(e.message));
 $('#wh').onclick = () => wormhole().catch((e) => console.log(e.message));
