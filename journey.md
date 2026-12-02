@@ -582,3 +582,14 @@ bsd/dev/wasm/kern_machdep.c):
 - **Stress 12** (4 parallel, 40 runs): **40/40 clean, all 40 reached the desktop**: no freeze, no panic, no SIGILL, no SEGV. 3 runs took small kmem holes.
 - Stress so far: baseline 34/40 → fixes 1–3: 35/40 → NOENTER fix: 37/40 → + framebuffer in BSS: **40/40**.
 - Next: the SIGILL (rare: 2/40 in stress 11). The invalidate-and-retry leaves the same bad bytes, so either the page is not dropped or the cached file data is wrong. Values are now spelled out in hex and the ppn is compared before and after.
+
+## 2026-12-02 20:30 -03: SIGILL decoded: a stale user PTE to a reused page; stress 79/80 and 80/80
+
+- **Stress 13** (80 runs, diagnostics-only build): **79/80 clean**, 1 SIGILL. With the values spelled out:
+  `desktop pc 0x10005e048 decoded 622f3d48, memory now 622f3d48, ppn 005330`; after the invalidate: `622f3d48, ppn 005330 (same page: not dropped)`.
+  - 0x622f3d48 is ASCII **"H=/b"** (as in PATH=/bin), an environment string: the kind exec copies onto a new process's stack.
+  - So the desktop's pmap still maps its text VA to a physical page that was freed and reused as someone's stack: a **stale user PTE**, not a decode, JIT or file-cache problem.
+  - msync INVALIDATE cannot drop it, because the text object no longer owns that page.
+- **New recovery (trap.c):** on such a SIGILL, log whether the pv list records this (pmap, va) mapping (`wasm_pmap_pv_has`, new), along with the page's q_state, wire count, object kind and offset. Then pmap_remove the PTE and retry, so the text refaults from the file.
+- **Stress 14** (80 runs, that build): **80/80 clean** (no SIGILL to exercise the recovery yet).
+- Since the framebuffer moved to BSS: **199/200 clean** over 3 batches.
