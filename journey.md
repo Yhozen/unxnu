@@ -273,3 +273,8 @@ bsd/dev/wasm/kern_machdep.c):
 - __tlv_bootstrap thunks (arm64: only x0 changes, x1 spilled; x86-64: only rax). The compiler keeps live values in x8–x10 / rcx, rdx across TLV calls, so this matters.
 - Finding: ld64.lld writes the descriptor's thunk field *relative to the TLV template* (0xffff…c724 = __tlv_bootstrap - __thread_data) because it expects dyld to bind _tlv_bootstrap. First run segfaulted on that. Fix: S_THREAD_LOCAL_VARIABLES descriptors are patched at startup, as dyld does.
 - New universal `tlv` test: 4 threads, data + bss + 64-aligned TLVs. Both ISAs print PASS (main counter 1001, per-thread 2000..5000). In the tour and on the index button.
+
+## 2026-12-02 13:46 -03 — QuickJS: JavaScript in Darwin in wasm in JavaScript
+- ports/build.sh builds QuickJS 2026-06-04 (bellard.org, MIT, sha256 b376e839…ad2a). A host qjsc compiles repl.js; then universal Mach-O (arm64 + x86-64) + static aarch64-linux ELF. Needed: -include malloc.h (malloc_usable_size; __APPLE__ is undefined in xnu-cc) and dlstub.c (no dyld → dlopen returns NULL with a clear dlerror).
+- demo.js (closures, BigInt, regex, Array.at, reduce): identical output from Node on the host, Linux ELF, Darwin arm64 and Darwin x86-64. Chromium duo page: Linux 0.42 s, XNU arm64 0.52 s, XNU x86-64 1.38 s. Headless: arm64 0.40 s, x86-64 1.52 s.
+- duo "js ×3" button, tour 7b, index button. Note: the first demo.js (fib 22, 3000 primes) took 6.7 s arm64 / 29 s x86-64 under emulation, so it was lightened.
