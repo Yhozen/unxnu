@@ -202,3 +202,17 @@ bsd/dev/wasm/kern_machdep.c):
   Disassembly: clang loads ptr_to_globals (declared '*const') *before* the SET_PTR_TO_GLOBALS store, then writes
   through the stale NULL. It is a busybox+clang bug in LakoMoor's build. busybox's own escape hatch is -DBB_GLOBAL_CONST=''. Added to
   build-userland.py for both arches; rebuilding.
+
+## 2026-12-02 13:05 (Santiago) — awk fixed; real controlling terminal (^C, ^Z, job control, resize)
+- With -DBB_GLOBAL_CONST= on both arches, arm64 'seq 1 3000 | awk ...' passes 6/6 (it was 0/8 before). x86 awk also OK.
+- The console had no controlling terminal for the shell. winch.c printed tcgetpgrp -1 and /dev/tty ENOTTY.
+  Cause: LakoMoor's init did TIOCSCTTY itself. XNU's TIOCSCTTY never steals a tty from another session (tty.c:1492),
+  so the shell's setsid+TIOCSCTTY got EPERM. Without a ctty there is no ^C, no real job control and no SIGWINCH.
+  Fix: init holds no ctty (launchd doesn't either).
+- km.c: the host sends ESC ] kw;ROWS;COLS BEL in the console input. cons_cinput takes it out of the stream and sets the
+  winsize, and tty_pgsignal_locked sends SIGWINCH. TIOCSWINSZ is allowed on wasm. app.js and duo.js send the size after the prompt and on every xterm resize.
+- Measured in Chromium (tools/probe-tty.mjs):
+  - 'stty size' → 43 129. ^C on sleep 30 → prompt, $?=130. ^Z → "zsh: suspended", jobs, kill %1 → terminated.
+  - Live viewport resize while 'winch 4' runs → 3 SIGWINCH, size 129x43.
+  - Headless: COLUMNS follows (132 40). Jobs get their own pgrp (pid 5 pgrp 5, tcgetpgrp 5).
+- Small oddity: 'winch' started right after a ^Z/kill sequence saw 80x24 first, and later 129x43. zsh may restore an old winsize. Not chased.
