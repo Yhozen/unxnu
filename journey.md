@@ -521,3 +521,6 @@ bsd/dev/wasm/kern_machdep.c):
   - 6 claim retries: every time the object lock was free again on the next try ("shared x0, last shared locker is me: no").
   - So the shared-lock self-deadlock hypothesis is **not** confirmed. The panic now prints why, kr, excl/shared state and whether this thread was the last shared locker, and retries leave pause/resume/relocate breadcrumbs (xnu-src).
 - README: features, numbers, proof and the honest list updated (SIGILL fetch, shared-lock panic, freeze, Life stack SIGSEGV).
+
+## 2026-12-02 18:08 -03: backup in parts
+- backup.sh failed: the store refuses a file of about 100 MB, and the repo bundle had grown to 105 MB with the new hero. It now writes 90 MB parts (\`cat xnu-unkernel.bundle.part-* > x.bundle\`), checks their sha256 against the bundle, and only then drops the old single file. Verified with \`git bundle verify\`.
