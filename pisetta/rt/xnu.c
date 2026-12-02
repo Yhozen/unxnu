@@ -82,7 +82,7 @@ void rt_cpuid(Cpu *c) {
   u32 leaf = (u32)R[RAX], a = 0, b = 0, d = 0, cx = 0;
   switch (leaf) {
   case 0: a = 0xD; b = 0x756E6547; d = 0x49656E69; cx = 0x6C65746E; break;
-  case 1: a = 0x000906EA; cx = 1u | 1u << 9 | 1u << 13 | 1u << 19 | 1u << 20 | 1u << 23;   // SSE3 SSSE3 CX16 SSE4.1/4.2 POPCNT
+  case 1: a = 0x000906EA; cx = 1u | 1u << 9 | 1u << 13 | 1u << 23;   // SSE3 SSSE3 CX16 POPCNT (no SSE4.x: the lifter lacks blendv/round)
     d = 1u | 1u << 4 | 1u << 8 | 1u << 15 | 1u << 24 | 1u << 25 | 1u << 26; break;           // FPU TSC CX8 CMOV FXSR SSE SSE2
   case 0x80000000: a = 0x80000004; break;
   case 0x80000001: cx = 1; d = 1u << 11 | 1u << 20 | 1u << 29; break;

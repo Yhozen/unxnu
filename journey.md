@@ -311,3 +311,11 @@ bsd/dev/wasm/kern_machdep.c):
 - qjs-lifted first failed with "indirect call or jump to 0x10531b0, which is no lifted function": QuickJS dispatches through computed gotos (&&label tables), which a static lifter can't follow. Built from a copy of quickjs.c switched to its Emscripten switch-dispatch path (work/quickjs-switch.c). Now demo.js prints the same line and -e works.
 - Size: the embedded ELF is now only the PT_LOAD byte range, and the Mach-O is linked with -S. sqlite3-lifted went from 12.4 MB to 5.8 MB; the five binaries total 11.9 MB; rootfs-x86.cpio is 29.4 MB (was 16.7).
 - lift.log, unlifted instructions (all rarely used x87 long-double/idiv paths): sqlite3 3, qjs 6, lua 3, coremark 0.
+
+## 2026-12-02 14:22 -03 — /usr/bin/lifted: the pisetta showcase inside the guest
+- x86guest/lifted.zsh (installed by rebuild.sh as /usr/bin/lifted):
+  - hi-lifted, which reports what the program believes: uname "Linux 6.0.0-pisetta x86_64 / #1 lifted by pisco, on Darwin 25.4.0" and the cpuid brand;
+  - SQLite/Lua/QuickJS lifted;
+  - CoreMark three ways, with bars.
+- Measured headless: emulated x86 260.6, pisco-lifted 1081.1, native arm64 2010.1 it/s, all seedcrc 0xe9f5. Lifted is 4.1× the emulated x86 and 54% of native.
+- rt_cpuid no longer reports SSE4.1/4.2 (the lifter lacks blendv/round), so runtime-dispatching code takes SSE2 paths.
