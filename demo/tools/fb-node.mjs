@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\r/g, '');
 let acc = '', line = '';
 const m = new Machine({ kernel: fs.readFileSync(path.join(demo, 'kernel/xnu-x86.wasm')), initrd: new Uint8Array(fs.readFileSync(path.join(demo, 'kernel/rootfs-x86.cpio'))),
-  memMB: 256, bootargs: '', jit: true, log: () => {}, exit: (c) => console.log(`exit ${c}`),
+  memMB: 256, bootargs: process.env.KW_BOOTARGS || '', jit: true, log: () => {}, exit: (c) => console.log(`exit ${c}`),
   write: (_, b) => { const s = new TextDecoder().decode(b); acc += s; line += strip(s); const ls = line.split('\n'); line = ls.pop(); for (const l of ls) console.log(`[${ts()}] ${l}`); } });
 m.boot().catch((e) => { console.error(e); process.exit(1); });
 const wait = async (re, from = 0, ms = 90000) => { const e = Date.now() + ms; while (Date.now() < e) { if (re.test(strip(acc.slice(from)))) return; await sleep(20); } throw new Error(`timed out waiting for ${re}`); };

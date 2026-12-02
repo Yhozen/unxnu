@@ -557,3 +557,18 @@ bsd/dev/wasm/kern_machdep.c):
   - Seen in 3 of 40 runs: `vm_fault: 2000 retries for va 0x100496000 (map user, prot 3)`, and 100000 within 20 ms.
   - The line number was masked by doprnt, so it is now XOR-labelled.
 - **IOPL claims:** the boot stuck panic (q14) comes from `kmem populate` (caller label). The populate call sites (zone_expand, zone bits/xtra, kmem_alloc, kmem_realloc…) are now labelled to find which one.
+
+## 2026-12-02 20:03 -03: the freeze's root cause found and fixed (stress 37/40, 0 freezes)
+
+- **Which retry spins:** with doprnt masking even XOR-labelled values, the tracer now spells the line out in digits. With the fixes switched off by boot-args (`KW_BOOTARGS="wasm_noenter=0 wasm_retryyield=0"`, new in fb-node), run 22 of 40 logged:
+  `vm_fault: 100000 retries for va 0x100d37000 (map user, prot 3), last from vm_fault.c:005741`
+  - Line 5741 is the fast path's `if (need_retry) { pmap_enter_options(..., PMAP_OPTIONS_NOENTER, ...); goto RetryFault; }`.
+- **Root cause:** vm_fault enters with PMAP_OPTIONS_NOWAIT while it holds object locks.
+  - When the pv_entry zone (or a page-table allocation) can't be satisfied without blocking, pmap returns KERN_RESOURCE_SHORTAGE. vm_fault drops its locks and calls pmap_enter(NOENTER) so the pmap can allocate (blocking) what it lacked.
+  - The wasm pmap ignored NOENTER: prot 0 → pmap_remove, nothing allocated. So the retry failed the same way, forever, without blocking.
+  - The kernel is never preempted, so nothing else could run to refill the zone. The claimer "pausing (why 1)" was waiting on that faulter's object lock.
+- **Fix (osfmk/wasm/pmap.c):** NOENTER now blocks to fill an 8-entry pv reserve and builds the page tables for va. The NOWAIT path falls back on the reserve before returning a shortage.
+- **Bounded fallback (vm_fault.c):** after 1000 retries of one fault, every 64th retry calls mutex_pause(0) at the RetryFault label (no locks held there, preemption level 0). Any other non-blocking retry now yields instead of freezing the machine.
+- Both fixes can be switched off (`wasm_noenter=0`, `wasm_retryyield=0`) for A/B runs.
+- **Stress 8** (4 parallel, 40 runs, fixes on): **37/40 clean, 0 freezes, 0 retry storms** (stress 7: 35/40 with 3 freezes; baseline 34/40).
+  - Left: 2 IOPL stuck panics (caller label: **kmem_alloc**, i.e. a page that passed the claimability check got IOPL-wired before its turn) and 1 Life SIGSEGV at va 0x370 (x86-64 guest, kr 1 on retry too: a null-plus-offset read, not a kernel fault).
