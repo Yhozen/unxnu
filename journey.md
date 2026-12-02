@@ -378,3 +378,16 @@ bsd/dev/wasm/kern_machdep.c):
 - demo/proof/teleport.mp4 (47 frames), teleport-01..06.png, teleport-{linux,darwin}-terminal.txt, teleport-record.log: the round trip in Chromium 156, 9.2 s from click to "home again: 42 1000 1000000 XNU -> Linux -> XNU".
 - The XNU pane is muted while the page carries base64 out or types it in; it prints a "[page] N bytes …" line instead, so the story reads top to bottom.
 - record-duo.mjs: --tag (file prefix); ':teleport' takes a screenshot every 1.8 s while it runs. make-proof.sh records it too.
+
+## 2026-12-02 14:52 -03 — regression found and fixed: lifted CoreMark had dropped from ~1300 to ~750 it/s with the teleport runtime
+- A/B in one XNU boot, same lifted C, three runtimes:
+  - before the loader change: 1114 / 1239 it/s
+  - page-granular loader: 1176 / 1292
+  - teleport arena: 749 / 813
+- Arena bases from 0x400000 to 0x100000000 were all slow (615–886). PISETTA_ARENA=0 (the kernel picks) was fast: 1283–1492, with the first mmap at 0x85f000.
+  - Conclusion: under XNU/wasm, pages at addresses the kernel chose are fast. Pages we place (hint or MAP_FIXED) take a slower path; the 1:1 pmap can't always claim them, presumably.
+- Fix:
+  - Under Darwin the kernel picks the guest's stack and mmaps (all recorded as regions). Under Linux, the deterministic arena after the image stays.
+  - After a restore the arena follows the current kernel.
+  - Restore maps the snapshot's regions first thing in main (before stdio or malloc can take them), with a hint only. A taken address is an error, never clobbered.
+- Measured after the fix: coremark-lifted on XNU 1090 / 1291 / 1395 it/s. The teleport round trip in Chromium still ends in "home again: 42 1000 1000000 XNU -> Linux -> XNU".

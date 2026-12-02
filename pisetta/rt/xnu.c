@@ -133,14 +133,18 @@ static void fill_random(void *p, size_t n) {   // /dev/random (XNU's Fortuna), e
   u64 x = rt_rdtsc() | 1; for (size_t i = 0; i < n; i++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; ((u8 *)p)[i] = (u8)x; }
 }
 
-// ---- the guest's memory, at the same addresses on every kernel: the image, then an arena for the stack and mmaps ----
-// (XNU/wasm maps user pages 1:1 into a 256 MiB memory, so the arena stays low, right after the image)
+// ---- the guest's memory: the image at its link address; the stack and anonymous mmaps tracked as regions ----
+// Under XNU/wasm the kernel picks their addresses: its pmap maps user pages 1:1 where it can, and pages it chose
+// itself are the fast ones (measured: CoreMark lifted 1290-1490 it/s on kernel-chosen pages, 620-890 on pages at
+// addresses we chose, low or high). Under Linux they come from an arena right after the image. Either way the
+// regions are recorded, and a restore maps them at the same addresses.
 typedef struct { u64 a, n; } Region;
 static Region reg[512]; static unsigned nreg; static u64 arena_lo, arena_cur, stack_lo, stack_hi;
-static int map_at(u64 a, u64 n, int prot) {   // a hint first (XNU guards MAP_FIXED over holes), then MAP_FIXED
+static int map_at(u64 a, u64 n, int prot, int force) {   // a hint first (XNU guards MAP_FIXED over holes), then MAP_FIXED if forced
   void *p = mmap((void *)GP(a), n, prot, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (p == (void *)GP(a)) return 0;
   if (p != MAP_FAILED) munmap(p, n);
+  if (!force) { errno = EADDRINUSE; return -1; }
   p = mmap((void *)GP(a), n, prot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
   return p == (void *)GP(a) ? 0 : -1;
 }
@@ -158,7 +162,8 @@ static s64 guest_mmap_anon(u64 n, int prot) {
   n = (n + 0xFFF) & ~0xFFFull;
   for (unsigned i = 0; i < nreg; i++) if (reg[i].a < arena_cur + n && arena_cur < reg[i].a + reg[i].n) arena_cur = reg[i].a + reg[i].n;
   u64 a = arena_cur;
-  if (map_at(a, n, prot) < 0) return lerr(errno);
+  if (!arena_lo) { void *p = mmap(0, n, prot, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); if (p == MAP_FAILED) return lerr(errno); reg_add((u64)(uptr)p, n); return (s64)(uptr)p; }   // the kernel picks
+  if (map_at(a, n, prot, 0) < 0) return lerr(errno);
   arena_cur += n; reg_add(a, n); return (s64)a;
 }
 
@@ -240,7 +245,7 @@ void rt_syscall(Cpu *c, u64 next) {
   case 8: r = CHK(lseek((int)a, (off_t)b, (int)d)); break;
   case 9: {   // mmap: Linux's MAP_ANONYMOUS is 0x20, MAP_FIXED 0x10; anonymous maps come from the arena
     if ((e & 0x20) && !(e & 0x10) && !(e & 1)) { r = guest_mmap_anon(b, (int)(d & 7)); break; }
-    if ((e & 0x20) && (e & 0x10)) { u64 n2 = (b + 0xFFF) & ~0xFFFull; r = map_at(a, n2, (int)(d & 7)) < 0 ? lerr(errno) : (s64)a; if (r >= 0) reg_add(a, n2); break; }
+    if ((e & 0x20) && (e & 0x10)) { u64 n2 = (b + 0xFFF) & ~0xFFFull; r = map_at(a, n2, (int)(d & 7), 1) < 0 ? lerr(errno) : (s64)a; if (r >= 0) reg_add(a, n2); break; }
     int fl = (e & 1 ? MAP_SHARED : 0) | (e & 2 ? MAP_PRIVATE : 0) | (e & 0x10 ? MAP_FIXED : 0) | (e & 0x20 ? MAP_ANONYMOUS : 0);
     void *p = mmap((void *)GP(a), b, (int)(d & 7), fl, (e & 0x20) ? -1 : (int)g, (off_t)h);
     if (p != MAP_FAILED) snap_unsafe = 1;
@@ -304,7 +309,19 @@ enum { AT_NULL = 0, AT_PHDR = 3, AT_PHENT = 4, AT_PHNUM = 5, AT_PAGESZ = 6, AT_B
        AT_RANDOM = 25, AT_EXECFN = 31 };
 extern char **environ;
 static Cpu cpu;
+// A restore maps the snapshot's regions before anything else in this process can allocate: under XNU they were
+// placed by the kernel after the first process's start-up allocations, which this process (the same binary) repeats.
+enum { SNAP_NREG_AT = 8 + 32 + 128 + 6 * 8 + 16 * 8 + 16 * 16 + 8 + 8 + 4 + 2 + 2 + 4 + 8 * 8 + 8 * 8 };
+static void restore_regions(const char *path) {
+  int fd = open(path, O_RDONLY); if (fd < 0) die("restore: cannot open %s (%s)", path, strerror(errno));
+  u64 n = 0; if (pread(fd, &n, 8, SNAP_NREG_AT) != 8 || n > 512) die("restore: %s is no pisetta snapshot", path);
+  if (pread(fd, reg, 16 * n, SNAP_NREG_AT + 8) != (ssize_t)(16 * n)) die("restore: the snapshot is cut short");
+  close(fd); nreg = (unsigned)n;
+  for (unsigned i = 0; i < nreg; i++)
+    if (map_at(reg[i].a, reg[i].n, PROT_READ | PROT_WRITE, 0) < 0) die("restore: 0x%llx+0x%llx is taken in this process", reg[i].a, reg[i].n);
+}
 int main(int argc, char **argv) {
+  if (getenv("PISETTA_RESTORE")) restore_regions(getenv("PISETTA_RESTORE"));
   const char *t = getenv("PISETTA_TRACE"); trace = t ? atoi(t) : 0;
   const ModuleDef *m = &rt_modules[0];
   if (rt_module_count != 1) die("a Linux program is one statically linked ELF");
@@ -327,7 +344,8 @@ int main(int argc, char **argv) {
   }
   if (M32(m->base) != 0x464C457F) die("the ELF header is not in the first segment");
   brk_cur = hi;
-  arena_lo = arena_cur = ((hi + 0xFFFFF) & ~0xFFFFFull) + 0x100000;   // 1 MiB clear of the image
+  { struct utsname u; uname(&u); arena_lo = arena_cur = strcmp(u.sysname, "Darwin") ? ((hi + 0xFFFFF) & ~0xFFFFFull) + 0x100000 : 0; }
+  if (getenv("PISETTA_ARENA")) arena_lo = arena_cur = strtoull(getenv("PISETTA_ARENA"), 0, 16);   // 0: the kernel picks
   snap_path = getenv("PISETTA_SNAP");
   const char *restore = getenv("PISETTA_RESTORE");
   if (restore) {
@@ -336,14 +354,14 @@ int main(int argc, char **argv) {
     rd(f, magic, 8); if (memcmp(magic, "PSNAP1", 6)) die("restore: %s is no pisetta snapshot", restore);
     rd(f, name, 32); rd(f, from, 128);
     if (strcmp(name, m->name)) die("restore: the snapshot is of %s, this is %s", name, m->name);
-    Cpu *c = &cpu; u64 next = rd64(f); brk_cur = rd64(f); arena_lo = rd64(f); arena_cur = rd64(f); stack_lo = rd64(f); stack_hi = rd64(f);
+    Cpu *c = &cpu; u64 next = rd64(f); brk_cur = rd64(f); (void)rd64(f); (void)rd64(f); stack_lo = rd64(f); stack_hi = rd64(f);   // the arena: this kernel's
+
     rd(f, c->r, sizeof c->r); rd(f, c->x, sizeof c->x); c->fs_base = rd64(f); c->gs_base = rd64(f);
     rd(f, &c->mxcsr, 4); rd(f, &c->fcw, 2); rd(f, &c->fsw, 2); rd(f, &c->ftop, 4);
     for (int i = 0; i < 8; i++) { double d; rd(f, &d, 8); c->st[i] = d; }
     rd(f, c->mm, sizeof c->mm);
-    nreg = (unsigned)rd64(f); if (nreg > 512) die("restore: %u regions", nreg);
-    for (unsigned i = 0; i < nreg; i++) { reg[i].a = rd64(f); reg[i].n = rd64(f);
-      if (map_at(reg[i].a, reg[i].n, PROT_READ | PROT_WRITE) < 0) die("restore: cannot map 0x%llx+0x%llx (%s)", reg[i].a, reg[i].n, strerror(errno)); }
+    if (rd64(f) != nreg) die("restore: the snapshot changed under me");
+    fseek(f, 16 * nreg, SEEK_CUR);   // the regions: mapped first thing (restore_regions)
     u64 chunks = rd64(f), bytes = 0;
     for (u64 i = 0; i < chunks; i++) { u64 a = rd64(f), n = rd64(f); rd(f, (void *)GP(a), n); bytes += n; }
     fclose(f);
