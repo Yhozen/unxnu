@@ -5,6 +5,18 @@ module and runs on **kwemu**, the user-mode CPU emulator from unkernel. It uses 
 `Yhozen/unkernel` branch `x64-memory-operands`, which provides the arm64 front end, the **x86-64 front
 end** and the **JIT tier**. It boots `launchd` → zsh in about 0.3 s headless and about 0.7 s in Chromium.
 
+**The showcase: three ways to get x86-64 code onto Apple's kernel, in one wasm module.** The same CoreMark source
+runs in one XNU boot as (a) an arm64 Mach-O, (b) an x86-64 Mach-O on kwemu's x86 front end, and (c) a **Linux x86-64
+ELF lifted ahead of time by pisco** (Gabriel's static recompiler, built for PS5, Windows and Linux binaries) into an
+arm64 Mach-O. That third path is called *pisetta* here. All three print `Correct operation validated` and seedcrc 0xe9f5:
+
+```
+native arm64 Mach-O               2397.0 it/s   ################################################
+pisco-lifted Linux x86-64 ELF     1346.0 it/s   ###########################       4.7× the emulated x86, 56% of native
+x86-64 Mach-O, kwemu x86 JIT       283.7 it/s   #####
+```
+(demo/proof/coremark-3way.log; the guest command `lifted` shows the same three-way race live, plus lifted SQLite, Lua and QuickJS.)
+
 What is new here, on top of LakoMoor/xnu-unkernel:
 
 1. **x86-64 Mach-O processes under XNU.**
@@ -51,8 +63,31 @@ What is new here, on top of LakoMoor/xnu-unkernel:
      ("illegal hardware instruction" in SQLite's pager). `xnu-cc` now builds arm64 with
      `-mcpu=apple-m1+nodotprod+nordm+nofp16fml+nofp16`.
 
+9. **QuickJS 2026-06-04 and MicroPython 1.29.0, plus `__thread`.**
+   - Both are universal (arm64 + x86-64) and also built as Linux arm64 ELFs for the duo page (**js ×3**, **py ×3**).
+   - Mach-O thread-local variables work without dyld. musl-darwin's `__init_tls` walks the image's `S_THREAD_LOCAL_*`
+     sections, makes them the static TLS block, and points every TLV descriptor at a `__tlv_bootstrap` thunk (arm64
+     and x86-64). MicroPython's `_thread` then works on both ISAs.
+   - Fixes found on the way: `__sincos_stret`/`__exp10`, a Darwin `pthread_mutex_unlock` (no Linux robust list), and
+     thread ids that no longer collide with musl's bit-30 owner flag.
+10. **pisetta: Linux x86-64 ELFs → pisco → arm64 Mach-O on XNU.**
+   - `pisetta/programs.sh` builds five programs from source as static x86-64 Linux ELFs (`zig cc -target
+     x86_64-linux-musl -mcpu=x86_64`): hi, CoreMark, Lua, SQLite and QuickJS. `pisetta/build.sh` lifts each one with
+     pisco's lifter (a local clone in `pisco-src/`, commit 2a1ed82, unmodified) to C. That is one C function per
+     guest function, 0.86 M lines in total; for example SQLite becomes 409 k lines. The C is compiled with `xnu-cc`
+     for arm64, together with `pisetta/rt/xnu.c`.
+   - `rt/xnu.c` is the 260-line runtime. It maps the ELF's PT_LOAD image at its own addresses (the Mach-O is linked
+     with a 64 KiB `__PAGEZERO`), builds a Linux stack and auxv, and translates about 50 Linux x86-64 syscalls to
+     XNU's BSD syscalls in-process. It also answers CPUID, so `uname` says
+     "Linux 6.0.0-pisetta x86_64 / #1 lifted by pisco, on Darwin 25.4.0".
+   - `rt/wasm_simd128.h` is a portable shim, because pisco's SSE helpers are written with wasm SIMD intrinsics.
+   - The lifted programs print exactly what the native builds print (demo.sql, demo.lua, demo.js, CoreMark CRCs).
+   - What it took: build for baseline x86-64, because pisco's lifter does not do SSE4.1 `blendv`/`round` yet.
+     QuickJS needs its switch-dispatch interpreter loop, because computed `goto *&&label` tables cannot be followed
+     statically. The CPUID runtime also stops reporting SSE4.x.
+
 Everything in the guest is built from source: XNU (APSL), musl, busybox, zsh, bash, SQLite, Lua, CoreMark and the
-demo programs. No macOS installer, IPSW, dyld shared cache, kernelcache or Apple binary was downloaded or used.
+demo programs, plus QuickJS, MicroPython and the pisetta programs. No macOS installer, IPSW, dyld shared cache, kernelcache or Apple binary was downloaded or used.
 
 ## Run it
 
@@ -61,11 +96,12 @@ cd /workspace/xnu-unkernel/demo
 node serve.mjs 8642 &                  # 127.0.0.1:8642, sends COOP/COEP (crossOriginIsolated)
 #   http://127.0.0.1:8642/             XNU page: terminal, boot timeline, JIT stats, buttons
 #   http://127.0.0.1:8642/?tour        runs the guided tour   (?jit=0 interpreter only, ?cmd=... autorun)
-#   http://127.0.0.1:8642/duo.html     Linux | Darwin side by side, "wormhole ⇄", "sqlite ×3", "lua ×3"
+#   http://127.0.0.1:8642/?cmd=lifted  the pisetta showcase (also the purple button)
+#   http://127.0.0.1:8642/duo.html     Linux | Darwin side by side: wormhole ⇄, sqlite db ⇄, sqlite/lua/js/py ×3
 
 # headless (Node 22+, JSPI):
 node --experimental-wasm-jspi headless.mjs -k kernel/xnu-x86.wasm -i kernel/rootfs-x86.cpio \
-     -c 'uname -srm' -c 'arch -x86_64 uhello' -c sigtest -c race      # --nojit, --timeout s
+     -c 'uname -srm' -c 'arch -x86_64 uhello' -c sigtest -c lifted    # --nojit, --timeout s
 
 # recorded proof (headless Chromium 156 via puppeteer-core):
 cd tools && node record.mjs --tour --video --tag tour
@@ -73,7 +109,9 @@ node record-duo.mjs --video
 ./make-proof.sh                        # re-records everything in demo/proof (about 2 min)
 ```
 
-Guest commands to try: `tour`, `arch -x86_64 zsh` (then `arch`, `uname -m`, `bash`, `exit`), `threads`,
+Guest commands to try: `lifted` (pisetta), `hi-lifted`, `sqlite3-lifted < /usr/share/demo/demo.sql`,
+`qjs-lifted -e 'console.log(2**64n)'`, `coremark-lifted 0 0 0x66 2000`, `tour`, `qjs /usr/share/demo/demo.js`,
+`arch -x86_64 micropython /usr/share/demo/demo.py`, `tlv`, `arch -x86_64 zsh` (then `arch`, `uname -m`, `bash`, `exit`), `threads`,
 `arch -x86_64 threads`, `sqlite3 < /usr/share/demo/demo.sql`, `arch -x86_64 lua /usr/share/demo/demo.lua`, `winch` (resize the window while it runs), `x86hello`, `uhello`, `arch -x86_64 uhello`, `arch; arch -x86_64 arch`,
 `sigtest`, `busybox-x86_64 sha256sum /bin/zsh`, `mixpipe` (a pipeline that alternates arm64 and x86-64
 stages), `race` (CoreMark on both ISAs), and `neofetch`.
@@ -102,7 +140,10 @@ Steps:
   2. the x86guest programs;
   3. CoreMark;
   4. SQLite + Lua (`x86guest/ports/build.sh`; sources are downloaded into `ports-src/`, sha256 in the script; `SKIP_PORTS=1` skips);
-  5. `rootfs.py --extra x86guest/root`.
+  5. QuickJS + MicroPython are in the same script;
+  6. pisetta (`pisetta/programs.sh`, when `pisco-src/target/release/lifter` exists: `git clone /workspace/ps5web/pisco
+     pisco-src && cargo build --release --manifest-path pisco-src/crates/lifter/Cargo.toml`; `SKIP_PISETTA=1` skips; about 3 min);
+  7. `rootfs.py --extra x86guest/root`.
 
   It writes `demo/kernel/xnu-x86.wasm` and `demo/kernel/rootfs-x86.cpio`.
 - For the Linux pane, unpack `npm pack unkernel@0.3.0-261130-3ef745b` into `linux-side/` (it is not committed).
@@ -114,8 +155,14 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | What | Number |
 |---|---|
 | xnu-x86.wasm | 11.38 MB (3.41 MB gzip -9) |
-| rootfs-x86.cpio (200 files, universal shells + SQLite + Lua) | 13.56 MB (6.81 MB gzip -9) |
-| sqlite3 / lua (universal) | 2.91 MB / 0.79 MB |
+| rootfs-x86.cpio (universal shells, 4 ports, 5 lifted programs) | 29.39 MB (13.70 MB gzip -9) |
+| sqlite3 / lua / qjs / micropython (universal) | 2.91 / 0.79 / 2.33 / 1.44 MB |
+| sqlite3 / lua / qjs / coremark / hi -lifted (arm64, image embedded) | 5.78 / 1.59 / 4.13 / 0.23 / 0.16 MB |
+| pisco lift + compile, sqlite3 / qjs / all five | 81 s / 70 s / 2 min 46 s |
+| **CoreMark, one boot, ≥10 s each: arm64 / pisco-lifted / x86-64** | **2397.0 / 1346.0 / 283.7 it/s**, all validated (proof/coremark-3way.log) |
+| demo.lua: arm64 / lifted / x86-64 Mach-O (headless) | 0.27 / 0.91–1.12 / 1.67 s |
+| demo.sql: arm64 / lifted (headless) | 0.38 / 1.11 s |
+| demo.js: arm64 / lifted / x86-64 Mach-O (headless) | 0.27 / 0.76–0.79 / 1.08 s |
 | busybox-x86_64 / coremark-x86_64 / uhello (fat) | 636 KB / 70 KB / 137 KB |
 | kernel build, full / incremental | 42 s / 60–75 s with Yhozen kwemu |
 | x86-64 musl build (1258 sources) | about 6 s |
@@ -130,7 +177,7 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | `threads` (4×20000 mutex ops + barrier) | arm64 0.05 s, x86-64 0.35 s, counter 80000/80000 |
 | `sqlite3 < demo.sql` (Chromium, duo page) | Linux ELF 0.60–0.97 s, XNU arm64 0.73–0.94 s, XNU x86-64 1.74–2.34 s |
 | `lua demo.lua` (Chromium, duo page) | Linux ELF 0.35–0.62 s, XNU arm64 0.30–0.60 s, XNU x86-64 1.80–2.47 s |
-| tour | 11.5 s interpreter, 3.6 s JIT headless, about 4 s in Chromium |
+| tour (now with ports and pisetta) | 11.6 s JIT headless |
 
 The CoreMark numbers are not official scores (EEMBC acceptable-use agreement). They come from runs of 10 s or more under emulation.
 
@@ -159,7 +206,15 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 
 ## What does not work (honest list)
 - x86-64 only covers **static** Mach-O. There is no dyld, no `LC_MAIN` dynamic binary and no x86 commpage.
-- `__thread`/TLV is unsupported.
+- pisetta (lifted Linux ELFs):
+  - Static, single-threaded programs only: there is no `clone`/futex, no signals (`rt_sigaction` is accepted, nothing
+    is delivered), no `mmap` of files, no `getdents64` (no `ls`), and roughly 50 syscalls are translated; the rest return ENOSYS.
+  - It is ahead-of-time only: code that is generated or reached through an untracked pointer stops with
+    "indirect call … no lifted function". QuickJS had to be rebuilt with switch dispatch for that reason.
+  - pisco's lifter leaves some x87 `fcmov` and `idiv` forms unlifted (3 in Lua and SQLite, 6 in QuickJS, all in
+    long-double paths the demos don't hit). SSE4.x is avoided by building for baseline x86-64.
+  - Each lifted binary carries its x86-64 image (code included), so it is 2–4× the size of a native build.
+- TLV covers the static executable only (no dlopen'd images), and `__tlv_atexit` destructors don't run.
 - pthreads:
   - There are no scheduling policies (`pthread_attr_setschedpolicy` is accepted and ignored).
   - `pthread_kill` only works on the calling thread.
@@ -193,6 +248,10 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 | npm unkernel | MIT AND GPL-2.0-only (not redistributed here) |
 | SQLite | public domain |
 | Lua | MIT |
+| QuickJS | MIT |
+| MicroPython | MIT |
+| pisco lifter (used as a tool) and its `rt/cpu.h` (compiled into each lifted program) | GPL-2.0-or-later |
+| pisetta runtime `pisetta/rt/xnu.c` (adapted from pisco's rt/linux-x64) | GPL-2.0-or-later; so the `*-lifted` binaries are GPL-2.0-or-later |
 | CoreMark | Apache-2.0 plus the EEMBC acceptable-use agreement |
 | xterm.js | MIT (vendored with LICENSE) |
 | puppeteer-core | Apache-2.0 |
