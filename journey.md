@@ -224,3 +224,21 @@ bsd/dev/wasm/kern_machdep.c):
   duo, and tty-probe.txt. Run at 13:07–13:09: the reel is 124 frames / 32.2 s, and the tour terminal shows step 7 (sticky arch) correct.
   With the host size set, long lines no longer garble in the page.
 - Next: real pthreads in musl-darwin (bsdthread_register/create/terminate), arm64 first, then x86 threads in thread_set_wq_state64.
+
+## 2026-12-02 13:21 (Santiago) — pthreads on XNU/wasm, arm64 and x86-64
+- musl-darwin had no threads (pthread_create returned EAGAIN, for both ISAs). It now uses libpthread's kernel half:
+  - bsdthread_register registers ___darwin_thread_start;
+  - bsdthread_create(start, args, stack, TP, PTHREAD_START_CUSTOM) creates the thread;
+  - ___darwin_thread_exit (asm, no stack use) releases the thread-list lock and ulock_wakes it, which Linux does through CLONE_CHILD_CLEARTID, then calls bsdthread_terminate.
+  - musl's generic pthread_create/exit is kept almost unchanged.
+- Bugs found on the way:
+  - (1) libpthread kern_support.c: on wasm the 64-bit state was under '#ifdef __arm64__' → panic "Shouldn't have a
+    64-bit thread on a 32-bit kernel...". Fixed.
+  - (2) Condvars hung: musl requeues waiters with FUTEX_REQUEUE and ulock has no requeue, so they stayed asleep forever
+    (1755 useless wakes in 7 s, traced with wasm_trace_user). __darwin_futex now emulates requeue as wake-all.
+- XNU: thread_set_wq_state64 maps the arm64 call state to x86 SysV registers when the creating thread is x86-64.
+  So threads created by an x86 process run x86 code.
+- Measured: 'threads' (4 workers × 20000 mutex increments, condvar barrier, pthread keys, join, plus a detached thread):
+  arm64 "wasm: 4 threads, mutex counter 80000 (expect 80000), checksum 99999006, detached thread ran: yes" in 0.05 s.
+  x86-64: same line with "x86_64", 0.35 s. thr2 spin test: preemption between threads works (all 3 counters advance).
+- Commits: musl c44d89a, xnu-src c7a259e, libpthread (local commit in xu/tools/libpthread).
