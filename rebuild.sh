@@ -9,7 +9,7 @@ KWEMU=${KWEMU:-$W/yhozen-unkernel/zig-out/lib/libkwemu.a}
 $W/x86guest/build.sh ${GUESTS:-}
 $W/x86guest/libc-tests/build.sh ${LIBC_TESTS:-hello-musl sigtest}
 $W/x86guest/universal/build.sh >/dev/null
-for s in tour race mixpipe lifted; do install -m 755 $W/x86guest/$s.zsh $W/x86guest/root/usr/bin/$s; done
+for s in tour race mixpipe lifted clear; do install -m 755 $W/x86guest/$s.zsh $W/x86guest/root/usr/bin/$s; done
 for b in $W/xu/build/guest-ports-x86_64/busybox/busybox $W/xu/build/userland-x86_64/busybox/busybox; do [ -x $b ] && { cp $b $W/x86guest/root/usr/bin/busybox-x86_64; break; }; done
 $W/x86guest/coremark/build.sh >/dev/null
 [ "${SKIP_PORTS:-}" ] || $W/x86guest/ports/build.sh >/dev/null

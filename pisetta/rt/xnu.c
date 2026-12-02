@@ -225,7 +225,12 @@ int main(int argc, char **argv) {
   for (unsigned i = 0; i < m->section_count; i++) {
     const ModuleSection *s = &m->sections[i];
     if (s->off + s->len > flen) die("segment %u lies outside the embedded file", i);
-    memcpy((void *)GP(s->va), pisetta_elf + s->off, s->len);
+    // as Linux maps it: whole file pages, from the segment's first page to the page its file part ends in; then
+    // zeroes from the end of the file part on when the segment has a bss (padzero)
+    u64 head = s->va & 0xFFF, pstart = s->va - head, pend = (s->va + s->len + 0xFFF) & ~0xFFFull;
+    u64 from = s->off - head, n = pend - pstart; if (from + n > flen) n = flen - from;
+    memcpy((void *)GP(pstart), pisetta_elf + from, n);
+    if (s->vsize > s->len) memset((void *)GP(s->va + s->len), 0, pend - (s->va + s->len));
   }
   if (M32(m->base) != 0x464C457F) die("the ELF header is not in the first segment");
   brk_cur = hi;

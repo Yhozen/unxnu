@@ -229,7 +229,6 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 - The x86 signal mcontext is arm64-shaped: GPRs are packed into the x0–x15 slots. x87 state is not saved across signals.
 - Syscalls that return EJUSTRETURN leave `rax` equal to `rdi`.
 - If posix_spawn rejects a CPU preference, it returns 0 instead of EBADARCH. `arch` works around this.
-- `clear` does not exist in the guest.
 - XNU's `time` reports everything as system time (user 0.00 s): thread time on wasm is not split into user and system.
 - SQLite is built with `SQLITE_THREADSAFE=0` and no extension loading (no dlopen).
 - The arm64 shells and busybox were built before the `-mcpu` fix. An objdump scan finds no

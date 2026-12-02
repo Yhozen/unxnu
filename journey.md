@@ -342,3 +342,12 @@ bsd/dev/wasm/kern_machdep.c):
   - CoreMark 2000 iterations: 1284.5 it/s, seedcrc 0xe9f5
 - So one x86-64 Linux ELF → pisco → one C file gives an arm64 Mach-O on XNU and an arm64 ELF on unkernel Linux, both in wasm, plus the original runs natively on the x86-64 box.
 - build.sh: the work dir is now per ELF (work/<name>), and an up-to-date lifted.c isn't lifted again.
+
+## 2026-12-02 14:34 -03 — duo page: pisetta ×2 (the same lifted program on Linux and XNU, one tab)
+- serve.mjs serves /lifted/<p> (pisetta/out-<p>.linux-arm64). duo.js mounts them into the Linux VM as /opt/ports/bin/<p>-lifted. New buttons: "pisetta hi ×2", "lifted sqlite·lua·js ×2", "lifted CoreMark ×2".
+- Loader fidelity fix: segments are now mapped page by page as Linux does, so bytes between segments are file bytes, not zeros.
+  - Found because hi.c now prints a crc32 of its own x86-64 code (__executable_start..etext).
+  - That crc32 is 7767d190 natively on the box, on unkernel Linux and on XNU: the same x86-64 code under three kernels.
+- Chromium (a /tmp test run): hi-lifted on both panes prints "on Linux 7.3.4+" / "on Darwin 25.4.0" with the same crc32. sqlite/lua/qjs give the same output. CoreMark lifted on Linux: 1184 it/s, seedcrc 0xe9f5.
+- The guest now has a clear (/usr/bin/clear, a zsh one-liner); removed that item from the honest list.
+- programs.sh builds both targets from one lifted.c, and doesn't lift unchanged ELFs again (cmp).

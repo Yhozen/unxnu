@@ -46,6 +46,11 @@ async function mountPorts() {
   const m = new MemoryFs();
   m.writeFile('bin/sqlite3', sq, { mode: 0o755 }); m.writeFile('bin/lua', lu, { mode: 0o755 }); m.writeFile('bin/qjs', qj, { mode: 0o755 }); m.writeFile('bin/micropython', mp, { mode: 0o755 });
   m.writeFile('share/demo.sql', sql); m.writeFile('share/demo.lua', lua); m.writeFile('share/demo.js', js); m.writeFile('share/demo.py', py);
+  // pisetta: the same x86-64 Linux ELFs, lifted by pisco; this side gets the aarch64 Linux build of each lifted C
+  // (XNU has the arm64 Mach-O build of the same C in /usr/bin/*-lifted)
+  const lifted = ['hi', 'sqlite3', 'lua', 'qjs', 'coremark'];
+  (await Promise.allSettled(lifted.map((n) => get('../lifted/' + n)))).forEach((r, i) => {
+    if (r.status === 'fulfilled' && r.value.length > 1000) m.writeFile(`bin/${lifted[i]}-lifted`, r.value, { mode: 0o755 }); });
   await vm.mount('/opt/ports', m, { readOnly: true });
   state.ports = true;
   vm.write('export PATH=/opt/ports/bin:$PATH; clear\n');

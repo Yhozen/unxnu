@@ -13,6 +13,7 @@ http.createServer((req, res) => {
   let file = path.join(here, 'web', path.normalize(p));
   if (p.startsWith('/unkernel/')) file = path.join(here, '..', 'linux-side', 'package', 'dist', path.normalize(p.slice(10)));
   else if (p.startsWith('/ports/')) file = path.join(here, '..', 'x86guest', 'ports', /\.(sql|lua|js|py)$/.test(name) ? '' : 'out', name);
+  else if (p.startsWith('/lifted/')) file = path.join(here, '..', 'pisetta', `out-${name}.linux-arm64`);   // pisetta, Linux side
   else if (/\.(wasm|cpio)$/.test(name)) file = path.join(here, 'kernel', name);
   if (!file.startsWith(path.dirname(here))) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {

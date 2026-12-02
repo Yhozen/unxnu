@@ -26,7 +26,8 @@ main { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:6px 22px 1
 <header>
   <h1><span class="l">Linux 7.3</span> and <span class="d">Darwin 25.4 (XNU)</span>, side by side, in one tab</h1>
   <div class="sub">Left: unkernel (Linux compiled to wasm, npm unkernel 0.3.0, upstream build). Right: Apple's open-source XNU compiled to wasm64 with
-    Gabriel's kwemu (arm64 + x86-64 front ends). Two kernels, two worlds of syscalls, one page. Type once, run on both, or open the wormhole: gzip+base64 text out of one kernel's pipe, across the page, into the other kernel's pipe.</div>
+    Gabriel's kwemu (arm64 + x86-64 front ends). Two kernels, two worlds of syscalls, one page. Type once, run on both, or open the wormhole: gzip+base64 text out of one kernel's pipe, across the page, into the other kernel's pipe.
+    <b style="color:#c9a7ff">pisetta ×2</b>: one x86-64 Linux ELF, lifted once by pisco to C, then built as an aarch64 Linux ELF (left) and an arm64 Mach-O (right). The same program on both kernels, with no x86 emulator on either.</div>
 </header>
 <div class="cmd">
   <input id="line" placeholder="a command for both shells, e.g. uname -a" autocomplete="off">
@@ -37,6 +38,9 @@ main { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:6px 22px 1
   <button id="wh" style="border-color:#ffb86b">wormhole ⇄</button>
   <button id="db" style="border-color:#ffb86b">sqlite db ⇄</button>
   <button data-d="arch -x86_64 uhello" data-l="uname -m">arch per side</button>
+  <button style="border-color:#c9a7ff" data-c="hi-lifted">pisetta hi ×2</button>
+  <button style="border-color:#c9a7ff" data-l="sqlite3-lifted &lt; /opt/ports/share/demo.sql | head -1; lua-lifted /opt/ports/share/demo.lua; qjs-lifted /opt/ports/share/demo.js" data-d="sqlite3-lifted &lt; /usr/share/demo/demo.sql | head -1; lua-lifted /usr/share/demo/demo.lua; qjs-lifted /usr/share/demo/demo.js">lifted sqlite·lua·js ×2</button>
+  <button style="border-color:#c9a7ff" data-c="coremark-lifted 0x0 0x0 0x66 1500 | grep -E 'Iterations/Sec|seedcrc'">lifted CoreMark ×2</button>
   <button style="border-color:#9cbeff" data-l="time sqlite3 < /opt/ports/share/demo.sql" data-d="time sqlite3 < /usr/share/demo/demo.sql; time arch -x86_64 sqlite3 < /usr/share/demo/demo.sql">sqlite ×3</button>
   <button style="border-color:#9cbeff" data-l="time lua /opt/ports/share/demo.lua" data-d="time lua /usr/share/demo/demo.lua; time arch -x86_64 lua /usr/share/demo/demo.lua">lua ×3</button>
   <button style="border-color:#9cbeff" data-l="qjs /opt/ports/share/demo.js on Linux \$(uname -m)" data-d="qjs /usr/share/demo/demo.js on Darwin \$(arch); arch -x86_64 qjs /usr/share/demo/demo.js on Darwin \$(arch -x86_64 arch)">js ×3</button>
