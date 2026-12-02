@@ -216,7 +216,10 @@ int main(int argc, char **argv) {
   const ModuleDef *m = &rt_modules[0];
   if (rt_module_count != 1) die("a Linux program is one statically linked ELF");
   u64 lo = m->base & ~0xFFFull, hi = (m->base + m->size + 0xFFFF) & ~0xFFFFull;
-  void *p = mmap((void *)GP(lo), hi - lo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+  // a hint first (XNU gives the address when it is free); MAP_FIXED only if not, as XNU guards fixed maps over holes
+  void *p = mmap((void *)GP(lo), hi - lo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (p != (void *)GP(lo)) { if (p != MAP_FAILED) munmap(p, hi - lo);
+    p = mmap((void *)GP(lo), hi - lo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0); }
   if (p != (void *)GP(lo)) die("cannot map the program at 0x%llx-0x%llx (%s)", lo, hi, strerror(errno));
   u64 flen = (u64)(pisetta_elf_end - pisetta_elf);
   for (unsigned i = 0; i < m->section_count; i++) {

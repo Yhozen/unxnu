@@ -295,3 +295,13 @@ bsd/dev/wasm/kern_machdep.c):
 - pisetta/rt/wasm_simd128.h: the 70 wasm SIMD intrinsics pisco's cpu.h/avx.h use, in portable C (lane loops + __builtin_shufflevector), so lifted code compiles for a native target.
 - pisetta/rt/xnu.c (GPL-2.0-or-later, adapted from pisco rt/linux-x64 start.c + jump.c): maps the ELF's segments at their own addresses (Mach-O linked with -pagezero_size 0x10000, so the low 4 GiB are free), builds the Linux initial stack + auxv, re-enters lifted code at return addresses (pisco's linux_run), longjmp, CPUID, and **Linux x86-64 syscalls → Darwin** through musl-darwin (read/write/open/openat/stat family with struct conversion, mmap flag translation, ioctl TIOCGWINSZ, arch_prctl→fs_base, uname, clock_gettime, errno mapping, …).
 - First run on XNU: `hi-lifted a b` → "hello from a lifted x86-64 ELF, argc=3". 50 functions / 3474 instructions lifted, 0 unlifted. XNU logs a non-fatal EXC_GUARD (VIRT_MEMORY) for the MAP_FIXED mapping; to fix.
+
+## 2026-12-02 14:13 -03 — pisetta runs CoreMark and Lua; measured against kwemu's x86 front end
+- Lesson: build the ELFs for baseline x86-64 (-mcpu=x86_64). With x86_64_v2, SSE4.1 (blendvps in musl's fmt_fp, roundsd in Lua's floor) is emitted, and pisco's lifter doesn't lift it yet ("instruction … is not lifted yet").
+- EXC_GUARD fixed: map with a hint first, and use MAP_FIXED only if XNU gives another address.
+- On XNU, headless, JIT on, same CoreMark source and seed:
+  - coremark-x86_64 (x86-64 Mach-O, kwemu x86 front end): 218.7 it/s
+  - **coremark-lifted** (x86-64 Linux ELF → pisco → arm64 Mach-O): **903.6 it/s**, seedcrc 0xe9f5
+  - coremark-arm64 (native arm64 Mach-O): 1929.3 it/s
+  - Lua demo.lua: lua-lifted 1.12 s; x86-64 Mach-O 1.67 s; arm64 0.27 s. All print the same line.
+- pisetta/programs.sh builds hi/coremark/lua ELFs from source and lifts them into x86guest/root/usr/bin/*-lifted.
