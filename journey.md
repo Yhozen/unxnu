@@ -399,3 +399,12 @@ bsd/dev/wasm/kern_machdep.c):
   - the gzip|base64 corruption seen once on XNU;
   - the intermittent bus error after `arch -x86_64 zsh` in the reel;
   - re-recording the proof; README/page/proof centered on pisetta + teleport.
+
+## 2026-12-02 14:56 -03 — Node teleport runner; new direction from Gabriel
+- demo/tools/teleport-node.mjs boots XNU (core.mjs) and unkernel Linux in one Node process, with no browser, and runs the lifted-Lua teleport. md5 is checked on each side. Measured: XNU → Linux → XNU in 5.3 s, ending in "now on XNU: 42 1000 1000000 XNU -> Linux -> XNU".
+- The --hops 10 stress run failed at hop 3: "pisetta: snapshot: write failed" on XNU, in a process that had itself been restored from a Linux snapshot. Added errno to the message; to be continued.
+- 14:55, Gabriel: make it cleaner and more striking, like unkernel.dev's UI, and get a Mac GUI app running visibly.
+  New priorities:
+  1. A page in unkernel.dev's style: one hero view and a few one-click demos (boot, pisetta, teleport).
+  2. A windowed Mac-style app on XNU, built from source with no Apple frameworks, drawn in the page.
+  3. A clean proof video.

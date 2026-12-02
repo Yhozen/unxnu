@@ -172,7 +172,7 @@ static s64 guest_mmap_anon(u64 n, int prot) {
 // is the same C on both sides (pisco makes the instruction after each syscall a resume point), so the snapshot
 // does not care whether it was taken under XNU or Linux, or where it goes on.
 static const char *snap_path; static int snap_unsafe;
-static void wr(FILE *f, const void *p, size_t n) { if (fwrite(p, 1, n, f) != n) die("snapshot: write failed"); }
+static void wr(FILE *f, const void *p, size_t n) { if (fwrite(p, 1, n, f) != n) die("snapshot: write of %zu bytes from %p failed (%s)", n, p, strerror(errno)); }
 static void wr64(FILE *f, u64 v) { wr(f, &v, 8); }
 static void wr_chunk(FILE *f, u64 a, u64 n) { wr64(f, a); wr64(f, n); wr(f, (const void *)GP(a), n); }
 static int zero_page(u64 a) { const u64 *w = (const u64 *)GP(a); for (int i = 0; i < 512; i++) if (w[i]) return 0; return 1; }
