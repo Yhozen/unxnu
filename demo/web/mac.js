@@ -108,5 +108,10 @@ worker.onmessage = ({ data: m }) => {
 };
 status.textContent = 'fetching';
 worker.postMessage({ type: 'boot', files: { kernel: params.get('kernel') || 'xnu-x86.wasm', initrd: params.get('initrd') || 'rootfs-x86.cpio', jit: params.get('jit') !== '0' } });
-window.__mac = { send, fbin, marks, get frames() { return frames; }, get ready() { return ready; }, get live() { return live; }, showConsole, launchDesktop,
+const capEl = $('#caption');
+function caption(html) {   // the recorder's story captions (fade between them)
+  capEl.style.opacity = 0;
+  setTimeout(() => { capEl.innerHTML = html; capEl.style.opacity = 1; }, 180);
+}
+window.__mac = { send, fbin, marks, caption, get frames() { return frames; }, get ready() { return ready; }, get live() { return live; }, showConsole, launchDesktop,
   dump: () => { const b = term.buffer.active; const out = []; for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true)); return out.join('\n'); } };

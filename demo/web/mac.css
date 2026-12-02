@@ -86,3 +86,7 @@ a.tb-btn:hover, button.tb-btn:hover, .tb-btn[aria-pressed="true"] { background: 
 #console header .x { margin-left: auto; cursor: pointer; padding: 2px 6px; border-radius: 6px; } #console header .x:hover { background: rgb(255 255 255 / 10%); }
 #term { flex: 1; min-height: 0; padding: 6px 4px 4px 10px; }
 #term .xterm-viewport { background: transparent !important; }
+
+#caption { transition: opacity .18s ease; }
+#caption b { color: var(--fg); font-weight: 600; }
+.caption.story { font-size: 15px; color: #d8d8dc; letter-spacing: -0.01em; min-height: 22px; }

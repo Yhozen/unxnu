@@ -47,10 +47,10 @@ function input(e) {
 const from = acc.length;
 m.input(new TextEncoder().encode(run + '\n'));
 const deadline = Date.now() + maxS * 1000;
-while (hdr().getUint32(16, true) === 0 && Date.now() < deadline) await sleep(10);
-const tf = performance.now(); console.log(`[${ts()}] [node] first frame`);
 let shots = 0, next = every, ei = 0, done = false;
 wait(until, from + run.length + 2, maxS * 1000).then(() => { done = true; }, () => { done = true; });
+while (hdr().getUint32(16, true) === 0 && !done && Date.now() < deadline) await sleep(10);   // console-only commands end on --until
+const tf = performance.now(); if (hdr().getUint32(16, true)) console.log(`[${ts()}] [node] first frame`);
 while (!done && Date.now() < deadline) {
   const t = performance.now() - tf;
   while (ei < events.length && events[ei].at <= t) { const e = events[ei++]; if (e.type) input(e); if (e.shot) png(path.join(out, `${tag}-${String(++shots).padStart(2, '0')}.png`)); }
