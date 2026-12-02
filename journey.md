@@ -331,3 +331,14 @@ bsd/dev/wasm/kern_machdep.c):
 - Seen once: kernel line "vm_page_claim_identity: page … busy" on a sqlite3-lifted start. It is a retry diagnostic in vm_resident.c (it panics only after 1000 tries); not reproduced in 5 more runs. Listed in the honest list.
 - proof: lifted.mp4 (64 frames, 9.8 s), lifted-01/02.png and lifted-terminal.txt, recorded in Chromium: boot at 0.88 s, then lifted. Bars: emulated 268, lifted 1013, native 2010 (3.8×; machine under load).
 - make-proof.sh: the reel now includes the tlv, qjs, micropython and lifted steps, plus a separate lifted recording.
+
+## 2026-12-02 14:29 -03 — one lifted C, two kernels: pisetta on unkernel Linux too
+- rt/xnu.c is plain POSIX, so the same lifted.c plus runtime also builds with zig cc -target aarch64-linux-musl. That gives a static aarch64 Linux ELF with its own image at 1 GiB (--image-base=0x40000000), clear of the guest's 16 MiB. Command: PISETTA_TARGET=linux-arm64 ./build.sh.
+- pisetta/linux-test.mjs boots the npm unkernel Linux 7.3 in Node, mounts the lifted ELFs with MemoryFs, and runs them. Results:
+  - hi: "version: #1 lifted by pisco, on Linux 7.3.4+"
+  - sqlite3 demo.sql: identical (0.97 s)
+  - lua demo.lua: identical (0.78 s)
+  - qjs demo.js: identical (0.98 s)
+  - CoreMark 2000 iterations: 1284.5 it/s, seedcrc 0xe9f5
+- So one x86-64 Linux ELF → pisco → one C file gives an arm64 Mach-O on XNU and an arm64 ELF on unkernel Linux, both in wasm, plus the original runs natively on the x86-64 box.
+- build.sh: the work dir is now per ELF (work/<name>), and an up-to-date lifted.c isn't lifted again.
