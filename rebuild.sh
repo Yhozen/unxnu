@@ -5,6 +5,14 @@ set -eu
 W=/workspace/xnu-unkernel
 cd $W/xu && . ./env.sh
 KWEMU=${KWEMU:-$W/yhozen-unkernel/zig-out/lib/libkwemu.a}
+# the kernel's build date (uname -v, About This Mac). env.sh pins SOURCE_DATE_EPOCH to xu's last commit, which says
+# nothing about the kernel: use xnu-src's last commit (still reproducible), or now if xnu-src has local changes.
+if [ -z "$(git -C $W/xu/xnu-src status --porcelain --untracked-files=no)" ]; then
+	XNU_BUILD_DATE=$(TZ=UTC LC_ALL=C git -C $W/xu/xnu-src log -1 --date=format-local:'%a %b %d %H:%M:%S UTC %Y' --format=%cd)
+else
+	XNU_BUILD_DATE=$(TZ=UTC LC_ALL=C date '+%a %b %d %H:%M:%S UTC %Y')
+fi
+export XNU_BUILD_DATE
 [ "${SKIP_KERNEL:-}" ] || { KWEMU=$KWEMU python3 scripts/kbuild.py > $W/logs-kbuild-last.txt 2>&1 || { grep -B2 -A8 error: build/kernel/logs/compile.log | head -40; tail -5 $W/logs-kbuild-last.txt; exit 1; }; }
 $W/x86guest/build.sh ${GUESTS:-}
 $W/x86guest/libc-tests/build.sh ${LIBC_TESTS:-hello-musl sigtest}

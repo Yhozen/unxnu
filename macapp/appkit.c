@@ -9,6 +9,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include "crash.h"
 #include "appkit.h"
 #include "kwfb.h"
 #include "ws.h"
@@ -98,7 +99,7 @@ lv_obj_t *ak_start(const char *title, int w, int h, unsigned flags)
 {
 	const char *s = getenv("WS_FD");
 	if (!s) { fprintf(stderr, "%s: a desktop app; launch it from the desktop (Dock or Finder)\n", title); exit(1); }
-	fd = atoi(s); W = w; H = h;
+	fd = atoi(s); W = w; H = h; crash_install(title);
 	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 	px = calloc((size_t)w * h, 4);
 	sendbuf = malloc(sizeof(struct ws_hdr) + sizeof(struct ws_damage) + (size_t)w * h * 4);

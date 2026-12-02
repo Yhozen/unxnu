@@ -31,6 +31,7 @@ link() {  # link ARCH CC OUT SOURCES...
 python3 $here/icons/make-icons.py $here/icons/icons.c >/dev/null
 link arm64 $A $R/usr/bin/desktop $here/desktop/desktop.c $here/icons/icons.c
 $A -O2 -I$here -o $R/usr/bin/fbtest $here/fbtest.c
+$A -O1 -fno-omit-frame-pointer -I$here -o $R/usr/bin/crashtest $here/crashtest.c
 bundle() {  # bundle NAME ARCHS... → Applications/NAME.app
 	name=$1; shift
 	B=$R/Applications/$name.app/Contents; mkdir -p $B/MacOS

@@ -21,5 +21,8 @@ struct kwfb_poll { uint32_t n, pad; struct kwfb_event ev[KWFB_POLL_MAX]; };
 #define KWFB_K_CTRL 0xE010   /* modifiers, sent alone as key down/up (for games) */
 #define KWFB_K_SHIFT 0xE011
 #define KWFB_K_ALT 0xE012
+#define KWFB_K_CMD 0xE100           /* + a lowercase letter: a ⌘ shortcut, handled by the desktop itself */
+#define KWFB_K_SPOTLIGHT 0xE120     /* ⌃Space / ⌘Space */
+#define KWFB_K_MISSION 0xE180       /* F3 / ⌃↑ */
 #define KWFB_K_DOWN 0xE004
 #endif

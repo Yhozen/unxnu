@@ -28,7 +28,11 @@ await cap('Apple\'s open-source <b>XNU</b> kernel, compiled to WebAssembly, boot
 let n = 1;
 const shot = async (name) => { const f = path.join(out, `${tag}-${String(n++).padStart(2, '0')}-${name}.png`); await page.screenshot({ path: f }); console.log(`[${ts()}] ${path.relative(process.cwd(), f)}`); };
 await sleep(700); await shot('boot');
-await page.waitForFunction(() => window.__mac && window.__mac.live, { timeout: 120000 });
+try { await page.waitForFunction(() => window.__mac && window.__mac.live, { timeout: 120000 }); }
+catch (e) {   // keep XNU's console: a boot that never reaches the desktop is evidence too
+  fs.writeFileSync(path.join(out, `${tag}-console.txt`), await page.evaluate(() => window.__mac ? window.__mac.dump() : '(no page state)'));
+  console.log(`[${ts()}] never live: ${e.message}; console in ${tag}-console.txt`); await browser.close(); process.exit(1);
+}
 const marks = await page.evaluate(() => window.__mac.marks);
 console.log(`[${ts()}] live: ${JSON.stringify(Object.fromEntries(Object.entries(marks).map(([k, v]) => [k, +(v / 1000).toFixed(2)])))}`);
 await cap('<b>launchd → zsh → desktop</b>: a native arm64 Mach-O drawing on XNU\'s <span class="mono">/dev/fb0</span>');

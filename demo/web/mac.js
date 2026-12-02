@@ -71,8 +71,12 @@ const KEYS = { Enter: 13, Backspace: 8, Escape: 27, Tab: 9, ArrowLeft: 0xE001, A
 const held = new Map();   // e.code → the code sent on key down, so the key up matches it
 fb.addEventListener('keydown', (e) => {
   let code = KEYS[e.key];
+  // desktop shortcuts (macapp/kwfb.h KWFB_K_CMD): ⌘-letter, ⌃Space / ⌘Space (Spotlight), F3 / ⌃↑ (Mission Control)
+  if ((e.metaKey || e.ctrlKey) && e.key === ' ') code = 0xE120;
+  else if (e.key === 'F3' || (e.ctrlKey && e.key === 'ArrowUp')) code = 0xE180;
+  else if (e.metaKey && e.key.length === 1) code = 0xE100 + e.key.toLowerCase().charCodeAt(0);
   if (!code && e.key.length === 1) code = e.ctrlKey && /[a-z]/i.test(e.key) ? e.key.toUpperCase().charCodeAt(0) & 31 : e.key.codePointAt(0);
-  if (!code || e.metaKey) return;
+  if (!code || (e.metaKey && code < 0xE100)) return;
   held.set(e.code, code); e.preventDefault(); fbin([{ type: 2, code }]);
 });
 fb.addEventListener('keyup', (e) => { const code = held.get(e.code); if (code) { held.delete(e.code); fbin([{ type: 3, code }]); } });

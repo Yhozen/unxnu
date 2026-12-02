@@ -485,3 +485,15 @@ bsd/dev/wasm/kern_machdep.c):
   - The story: boot log → desktop → Calculator → Doom (walk, turn, fire) → Life (Intel) → Activity Monitor.
   - Also hero-01..06 PNGs and hero-console.txt.
 - README: Doom, icons, animations, hero proof and numbers, kwramfs, claim_identity notes, licences (doomgeneric GPL-2.0, Freedoom BSD-3, icons MIT).
+
+## 2026-12-02 17:38 -03: menus, Spotlight, Mission Control, Dock magnification, crash reporter
+- **Menus open:** Apple, app menu, File, Edit, View, Window, Help. They drop down on lv_layer_top with a 120 ms fade and slide, blue hover rows, checkmarks, shortcut hints and separators. Working items include About <app> (an Info window with bundle, PID, arch and parent), Quit/Close Window (⌘Q/⌘W), Minimize (⌘M), Zoom, Bring All to Front, Hide Others, New Finder Window (⌘N), Sketch "Clear", and a Window list with a check on the front window.
+- **About This Mac build date:** it now parses kern.version and shows local time ("Wed 2 Dec 2026, 17:28 (-03)"). rebuild.sh pins XNU_BUILD_DATE to xnu-src's last commit when that tree is clean.
+- **Spotlight (⌃Space or ⌘Space):** a 560 px floating panel with fade and scale in, a blinking caret, and ranked results (prefix > word > substring, max 6) with app icons. Up/Down, Enter and Esc work. It launches apps, windows and commands (Mission Control, Bring All to Front, Hide Others).
+- **Mission Control (F3 or ⌃↑):** it dims the desktop and animates every window into a grid (340 ms in, 260 ms out) with titles. Click one to bring it front.
+- **Dock magnification:** a 16 ms easing timer scales the hovered icon to 1.45, neighbours to 1.2 and 1.06, pivoting at the bottom centre. Two LVGL gotchas:
+  - HOVER_OVER(new) arrives before HOVER_LEAVE(old), so the code tracks the hovered index.
+  - LVGL skips drawing a parent outside its coords plus ext-draw-size, so the dock now reports 34 px.
+- **Crash reporter (macapp/crash.h):** the desktop and every AppKit-lite app print `NAME: crashed: signal N at pc/lr/sp fault esr bt …` (arm64) or rip/rsp/rbp (x86) from a sigaltstack handler, then re-raise. Verified with /usr/bin/crashtest.
+- **Instrumentation (xnu-src):** claim_identity logs why it retries (other-thread lock with owner ctid, relocate kr, no object) and any claim slower than 1 ms.
+- Headless proof: /tmp/menu and /tmp/spot PNGs (to be copied into demo/proof with the new hero).

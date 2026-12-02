@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -30,6 +31,7 @@
 #include <unistd.h>
 #include "lvgl.h"
 #include "kwfb.h"
+#include "crash.h"
 #include "ws.h"
 
 int sysctl(int *name, unsigned namelen, void *old, size_t *oldlen, void *new_, size_t newlen);
@@ -197,7 +199,7 @@ typedef struct win {
 	void *ud;
 	int anim;   /* the running open/close/minimize animation, if any */
 } win_t;
-static lv_obj_t *layer, *menu_app, *clock_l, *menus_l[5];
+static lv_obj_t *layer, *menu_app, *clock_l, *menus_l[5], *menu_logo;
 static win_t *focused;
 enum { WIN_MAX = 32 };
 static win_t *wins[WIN_MAX];
@@ -209,10 +211,10 @@ static void set_focus(win_t *w)
 	if (w) lv_obj_move_foreground(w->obj);
 	lv_label_set_text(menu_app, w ? w->name : "Desktop");
 	lv_obj_update_layout(menu_app);
-	for (int i = 0, x = 38 + lv_obj_get_width(menu_app) + 24; i < 5 && menus_l[i]; i++) {
+	for (int i = 0, x = 38 + lv_obj_get_width(menu_app) + 22; i < 5 && menus_l[i]; i++) {
 		lv_obj_set_x(menus_l[i], x);
 		lv_obj_update_layout(menus_l[i]);
-		x += lv_obj_get_width(menus_l[i]) + 22;
+		x += lv_obj_get_width(menus_l[i]) + 20;
 	}
 	for (int i = 0; i < nwins; i++)
 		lv_obj_set_style_shadow_opa(wins[i]->obj, wins[i] == w ? LV_OPA_50 : LV_OPA_30, 0);
@@ -291,17 +293,19 @@ static void win_open(win_t *w)
 	}
 }
 
-static void close_cb(lv_event_t *e)
+static void win_close(win_t *w)
 {
-	win_t *w = lv_event_get_user_data(e);
 	if (w->on_close) { w->on_close(w); return; }
 	if (w->dot) lv_obj_add_flag(w->dot, LV_OBJ_FLAG_HIDDEN);
 	set_focus(NULL); win_anim(w, AN_CLOSE, 160, NULL);
 }
-static void min_cb(lv_event_t *e) { win_t *w = lv_event_get_user_data(e); set_focus(NULL); win_anim(w, AN_MIN, 300, NULL); }
-static void zoom_cb(lv_event_t *e)
+static void win_min(win_t *w) { set_focus(NULL); win_anim(w, AN_MIN, 300, NULL); }
+static void close_cb(lv_event_t *e) { win_close(lv_event_get_user_data(e)); }
+static void min_cb(lv_event_t *e) { win_min(lv_event_get_user_data(e)); }
+static void win_zoom(win_t *w);
+static void zoom_cb(lv_event_t *e) { win_zoom(lv_event_get_user_data(e)); }
+static void win_zoom(win_t *w)
 {
-	win_t *w = lv_event_get_user_data(e);
 	if (w->dark == 2) return;   /* fixed-size */
 	w->zoomed = !w->zoomed;
 	if (w->zoomed) { lv_obj_set_pos(w->obj, 8, 34); lv_obj_set_size(w->obj, W - 16, H - 34 - 84); }
@@ -384,6 +388,13 @@ static void about_build(win_t *w)
 	snprintf(v[4], 96, "%s", host[0] ? host : "localhost");
 	const char *colon = strchr(ver, ':'); const char *semi = colon ? strchr(colon, ';') : NULL;
 	snprintf(v[3], 96, "%.*s", colon && semi ? (int)(semi - colon - 2) : 0, colon ? colon + 2 : "");
+	{   /* kern.version says "Wed Dec 02 20:16:06 UTC 2026": show it in local time */
+		struct tm tm; memset(&tm, 0, sizeof tm);
+		if (colon && strptime(colon + 2, "%a %b %d %H:%M:%S UTC %Y", &tm)) {
+			time_t t = timegm(&tm); struct tm lt; localtime_r(&t, &lt);
+			strftime(v[3], 96, "%a %e %b %Y, %H:%M (%Z)", &lt);
+		}
+	}
 	snprintf(v[5], 96, "a web page (XNU compiled to WebAssembly)");
 	for (int i = 0; i < 6; i++) {
 		lv_obj_t *kl = text(b, k[i], F12, 0x1d1d1f); lv_obj_set_pos(kl, 160, 90 + i * 21);
@@ -906,6 +917,35 @@ static void dock_app_cb(lv_event_t *e)
 }
 extern const uint32_t icon_finder[], icon_terminal[], icon_activity[], icon_calculator[], icon_life[], icon_doom[], icon_sketch[], icon_about[];
 static lv_image_dsc_t icon_dsc[8];
+/* Dock magnification: the icon under the pointer grows to 1.45x, its neighbours less, eased every 16 ms */
+static lv_obj_t *dock_ic[8]; static float dock_cur[8], dock_tgt[8]; static int dock_nic; static lv_timer_t *dock_tm;
+static void dock_mag_tick(lv_timer_t *t)
+{
+	int busy = 0;
+	for (int i = 0; i < dock_nic; i++) {
+		float d = dock_tgt[i] - dock_cur[i];
+		if (d > 0.002f || d < -0.002f) { dock_cur[i] += d * 0.35f; busy = 1; } else dock_cur[i] = dock_tgt[i];
+		lv_obj_set_style_transform_pivot_x(dock_ic[i], 24, 0); lv_obj_set_style_transform_pivot_y(dock_ic[i], 48, 0);
+		lv_obj_set_style_transform_scale(dock_ic[i], (int32_t)(256 * dock_cur[i]), 0);
+		lv_obj_set_style_translate_y(dock_ic[i], (int32_t)(-(dock_cur[i] - 1) * 14), 0);
+	}
+	if (!busy) lv_timer_pause(t);
+}
+static int dock_hi = -1;
+static void dock_ext_cb(lv_event_t *e) { lv_event_set_ext_draw_size(e, 34); }
+static void dock_hover(lv_event_t *e)
+{
+	/* LVGL sends HOVER_OVER to the new icon before HOVER_LEAVE to the old one: track the hovered index */
+	lv_obj_t *ic = lv_event_get_current_target(e);
+	int me = -1;
+	for (int i = 0; i < dock_nic; i++) if (dock_ic[i] == ic) me = i;
+	if (lv_event_get_code(e) == LV_EVENT_HOVER_OVER) dock_hi = me; else if (dock_hi == me) dock_hi = -1;
+	for (int i = 0; i < dock_nic; i++) {
+		int d = dock_hi < 0 ? 9 : abs(i - dock_hi);
+		dock_tgt[i] = d == 0 ? 1.45f : d == 1 ? 1.2f : d == 2 ? 1.06f : 1.0f;
+	}
+	if (dock_tm) lv_timer_resume(dock_tm);
+}
 static lv_obj_t *dock_icon(lv_obj_t *dock, int i, const uint32_t *px, win_t *w)
 {
 	lv_image_dsc_t *d = &icon_dsc[i];
@@ -913,6 +953,9 @@ static lv_obj_t *dock_icon(lv_obj_t *dock, int i, const uint32_t *px, win_t *w)
 	d->header.w = 48; d->header.h = 48; d->header.stride = 48 * 4; d->data_size = 48 * 48 * 4; d->data = (const uint8_t *)px;
 	lv_obj_t *ic = lv_image_create(dock);
 	lv_image_set_src(ic, d); lv_obj_set_pos(ic, 10 + i * 58, 8);
+	if (i < 8) { dock_ic[i] = ic; dock_cur[i] = dock_tgt[i] = 1.0f; if (i >= dock_nic) dock_nic = i + 1; }
+	lv_obj_add_event_cb(ic, dock_hover, LV_EVENT_HOVER_OVER, NULL);
+	lv_obj_add_event_cb(ic, dock_hover, LV_EVENT_HOVER_LEAVE, NULL);
 	lv_obj_add_flag(ic, LV_OBJ_FLAG_CLICKABLE);
 	lv_obj_set_style_image_recolor(ic, C(0x000000), LV_STATE_PRESSED); lv_obj_set_style_image_recolor_opa(ic, 70, LV_STATE_PRESSED);
 	lv_obj_t *dot = box(dock, 10 + i * 58 + 22, 60, 4, 4, 0xffffff, LV_OPA_80, 2);
@@ -944,15 +987,495 @@ static void on_keyup(unsigned code)
 {
 	if (focused && focused->on_keyup && !lv_obj_has_flag(focused->obj, LV_OBJ_FLAG_HIDDEN)) focused->on_keyup(focused, code);
 }
+static int shortcut(unsigned code);
+static int spot_key(unsigned c);
+static int mc_on;
+static void mc_toggle(void *a);
 static void on_key(unsigned code)
 {
+	if (shortcut(code)) return;
+	if (spot_key(code)) return;
+	if (mc_on == 1 && code == 27) { mc_toggle(NULL); return; }
 	if (code >= 0xE010 && !(focused && focused->on_keyup)) return;   /* bare modifiers: only apps want them */
 	if (focused && focused->on_key && !lv_obj_has_flag(focused->obj, LV_OBJ_FLAG_HIDDEN)) focused->on_key(focused, code);
 }
 
+/* ---------------------------------------------------------------- menus */
+/* Click a title in the menu bar: a panel drops down (fade + slide), rows highlight under the pointer, a click runs
+ * the item. Items depend on the focused window: the app menu and Quit act on it (a client app gets WS_QUIT). */
+static win_t *w_about, *w_am, *w_fi, *w_term, *w_sk, *w_info;
+typedef struct { const char *label; const char *key; void (*fn)(void *); void *arg; int off, check; } mitem_t;
+enum { MI_MAX = 24 };
+static mitem_t mi[MI_MAX]; static int nmi;
+static char mi_text[MI_MAX][80];
+static lv_obj_t *menu_catch, *menu_panel, *menu_hl, *menu_bar;
+static int menu_cur = -1;
+static void menu_close(void);
+static void add_item(const char *label, const char *key, void (*fn)(void *), void *arg, int off)
+{
+	if (nmi >= MI_MAX) return;
+	snprintf(mi_text[nmi], sizeof mi_text[nmi], "%s", label ? label : "");
+	mi[nmi] = (mitem_t){ label ? mi_text[nmi] : NULL, key, fn, arg, off || !fn, 0 }; nmi++;
+}
+static void add_sep(void) { add_item(NULL, NULL, NULL, NULL, 1); }
+static void act_open(void *a) { win_open(a); }
+static void act_close(void *a) { (void)a; if (focused) win_close(focused); }
+static void act_min(void *a) { (void)a; if (focused) win_min(focused); }
+static void act_zoom(void *a) { (void)a; if (focused) win_zoom(focused); }
+static void act_front(void *a)
+{
+	(void)a; win_t *f = focused;
+	for (int i = 0; i < nwins; i++) if (!lv_obj_has_flag(wins[i]->obj, LV_OBJ_FLAG_HIDDEN)) lv_obj_move_foreground(wins[i]->obj);
+	if (f) set_focus(f);
+}
+static void act_hide_others(void *a)
+{
+	(void)a;
+	for (int i = 0; i < nwins; i++) if (wins[i] != focused && !lv_obj_has_flag(wins[i]->obj, LV_OBJ_FLAG_HIDDEN) && !wins[i]->anim) win_anim(wins[i], AN_MIN, 300, NULL);
+}
+static void info_open(win_t *app);
+static void act_info(void *a) { info_open(a); }
+static void act_sk_clear(void *a) { (void)a; for (int i = 0; i < sk_w * sk_h; i++) sk_buf[i] = 0xffffffff; lv_obj_invalidate(sk_canvas); }
+static void act_finder_apps(void *a) { (void)a; fi_load("/Applications"); win_open(w_fi); }
+static client_t *client_of(win_t *w) { for (client_t *c = clients; c; c = c->next) if (c->win == w && !c->dead) return c; return NULL; }
+static void menu_row_cb(lv_event_t *e)
+{
+	mitem_t *m = &mi[(intptr_t)lv_event_get_user_data(e)];
+	void (*fn)(void *) = m->fn; void *arg = m->arg;
+	menu_close();
+	if (fn) fn(arg);
+}
+static void menu_items(int idx)
+{
+	nmi = 0;
+	win_t *f = focused;
+	char b[80];
+	switch (idx) {
+	case 0:   /* the logo */
+		add_item("About This Mac", NULL, act_open, w_about, 0);
+		add_sep();
+		add_item("Activity Monitor", NULL, act_open, w_am, 0);
+		add_item("Finder", NULL, act_open, w_fi, 0);
+		add_item("Terminal", NULL, act_open, w_term, 0);
+		add_sep();
+		add_item("Force Quit…", NULL, act_open, w_am, 0);
+		break;
+	case 1:   /* the app's own menu */
+		snprintf(b, sizeof b, "About %s", f ? f->name : "Desktop");
+		add_item(b, NULL, f && client_of(f) ? act_info : act_open, f && client_of(f) ? (void *)f : (void *)w_about, 0);
+		add_sep();
+		snprintf(b, sizeof b, "Hide %s", f ? f->name : "Desktop"); add_item(b, "⌘H", f ? act_min : NULL, NULL, !f);
+		add_item("Hide Others", "⌥⌘H", act_hide_others, NULL, !f);
+		add_sep();
+		snprintf(b, sizeof b, "Quit %s", f ? f->name : "Desktop"); add_item(b, "⌘Q", f ? act_close : NULL, NULL, !f);
+		break;
+	case 2:   /* File */
+		add_item("New Finder Window", "⌘N", act_open, w_fi, 0);
+		add_item("Open Applications", "⇧⌘A", act_finder_apps, NULL, 0);
+		add_sep();
+		add_item("Close Window", "⌘W", act_close, NULL, !f);
+		break;
+	case 3:   /* Edit */
+		add_item("Undo", "⌘Z", NULL, NULL, 1); add_item("Redo", "⇧⌘Z", NULL, NULL, 1); add_sep();
+		add_item("Cut", "⌘X", NULL, NULL, 1); add_item("Copy", "⌘C", NULL, NULL, 1); add_item("Paste", "⌘V", NULL, NULL, 1);
+		add_sep();
+		add_item("Clear Sketch", NULL, act_sk_clear, NULL, f != w_sk);
+		break;
+	case 4:   /* View */
+		add_item("Enter Full Screen", "⌃⌘F", act_zoom, NULL, !f || f->dark == 2);
+		add_item("Activity Monitor", NULL, act_open, w_am, 0);
+		break;
+	case 5:   /* Window */
+		add_item("Minimize", "⌘M", act_min, NULL, !f);
+		add_item("Zoom", NULL, act_zoom, NULL, !f || f->dark == 2);
+		add_item("Bring All to Front", NULL, act_front, NULL, 0);
+		add_sep();
+		for (int i = 0; i < nwins && nmi < MI_MAX - 1; i++) {
+			win_t *w = wins[i];
+			if (lv_obj_has_flag(w->obj, LV_OBJ_FLAG_HIDDEN) && w->anim != AN_MIN) continue;
+			add_item(w->name, NULL, act_open, w, 0); mi[nmi - 1].check = w == f;
+		}
+		break;
+	case 6:   /* Help */
+		add_item("About This Mac", NULL, act_open, w_about, 0);
+		add_item("What runs here: Activity Monitor", NULL, act_open, w_am, 0);
+		break;
+	}
+}
+static lv_obj_t *menu_title(int idx) { return idx == 0 ? menu_logo : idx == 1 ? menu_app : menus_l[idx - 2]; }
+static void menu_fade(void *o, int32_t v) { lv_obj_set_style_opa(o, (lv_opa_t)v, 0); lv_obj_set_style_translate_y(o, (255 - v) * -6 / 255, 0); }
+static void menu_show(int idx)
+{
+	menu_close();
+	menu_items(idx); menu_cur = idx;
+	lv_obj_t *t = menu_title(idx); lv_area_t ta; lv_obj_get_coords(t, &ta);
+	lv_obj_set_pos(menu_hl, ta.x1 - 8, 3); lv_obj_set_size(menu_hl, ta.x2 - ta.x1 + 17, 20); lv_obj_remove_flag(menu_hl, LV_OBJ_FLAG_HIDDEN);
+	int pw = idx == 5 || idx == 6 ? 250 : 224, ph = 10;
+	for (int i = 0; i < nmi; i++) ph += mi[i].label ? 22 : 9;
+	int px = ta.x1 - 8; if (px + pw > (int)W - 6) px = W - 6 - pw;
+	lv_obj_remove_flag(menu_catch, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(menu_catch);
+	lv_obj_t *p = box(lv_layer_top(), px, 26, pw, ph, 0xf4f3f6, 242, 8);
+	lv_obj_set_style_border_width(p, 1, 0); lv_obj_set_style_border_color(p, C(0x000000), 0); lv_obj_set_style_border_opa(p, 40, 0);
+	lv_obj_set_style_shadow_width(p, 26, 0); lv_obj_set_style_shadow_offset_y(p, 8, 0); lv_obj_set_style_shadow_opa(p, LV_OPA_30, 0);
+	lv_obj_set_style_text_color(p, C(0x1d1d1f), 0);
+	lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+	menu_panel = p;
+	for (int i = 0, y = 5; i < nmi; i++) {
+		if (!mi[i].label) { lv_obj_t *sep = box(p, 10, y + 4, pw - 20, 1, 0x000000, 30, 0); (void)sep; y += 9; continue; }
+		lv_obj_t *r = box(p, 5, y, pw - 12, 22, 0x2f6fe4, LV_OPA_TRANSP, 5);
+		lv_obj_set_style_text_color(r, C(mi[i].off ? 0xa3a3a8 : 0x1d1d1f), 0);
+		if (!mi[i].off) {
+			lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+			lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_STATE_HOVERED); lv_obj_set_style_text_color(r, C(0xffffff), LV_STATE_HOVERED);
+			lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_STATE_PRESSED); lv_obj_set_style_text_color(r, C(0xffffff), LV_STATE_PRESSED);
+			lv_obj_add_event_cb(r, menu_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+		}
+		if (mi[i].check) { lv_obj_t *ck = lv_label_create(r); lv_label_set_text(ck, LV_SYMBOL_OK); lv_obj_set_style_text_font(ck, F12, 0); lv_obj_set_pos(ck, 6, 4); }
+		lv_obj_t *l = lv_label_create(r); lv_label_set_text(l, mi[i].label); lv_obj_set_style_text_font(l, F14, 0); lv_obj_set_pos(l, 22, 2);
+		if (mi[i].key) {
+			lv_obj_t *k = lv_label_create(r); lv_label_set_text(k, mi[i].key); lv_obj_set_style_text_font(k, F14, 0);
+			lv_obj_set_style_text_opa(k, 150, 0); lv_obj_align(k, LV_ALIGN_RIGHT_MID, -8, 0);
+		}
+		y += 22;
+	}
+	lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, p); lv_anim_set_exec_cb(&a, menu_fade);
+	lv_anim_set_values(&a, 0, 255); lv_anim_set_duration(&a, 120); lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+	lv_anim_set_completed_cb(&a, NULL); lv_anim_start(&a);
+}
+static void menu_close(void)
+{
+	if (menu_panel) { lv_anim_delete(menu_panel, menu_fade); lv_obj_delete(menu_panel); menu_panel = NULL; }
+	if (menu_catch) lv_obj_add_flag(menu_catch, LV_OBJ_FLAG_HIDDEN);
+	if (menu_hl) lv_obj_add_flag(menu_hl, LV_OBJ_FLAG_HIDDEN);
+	menu_cur = -1;
+}
+static int menu_at(int x, int y)
+{
+	if (y >= 26) return -1;
+	for (int i = 0; i < 7; i++) {
+		lv_obj_t *t = menu_title(i); if (!t) continue;
+		lv_area_t a; lv_obj_get_coords(t, &a);
+		if (x >= a.x1 - 9 && x <= a.x2 + 9) return i;
+	}
+	return -1;
+}
+static void menu_title_cb(lv_event_t *e)
+{
+	lv_point_t p; lv_indev_get_point(lv_indev_active(), &p);
+	int i = menu_at(p.x, p.y);
+	(void)e;
+	if (i < 0) return;
+	if (i == menu_cur) menu_close(); else menu_show(i);
+}
+/* while a menu is open: a click outside closes it; on the bar it switches menus; moving along the bar follows */
+static void menu_catch_cb(lv_event_t *e)
+{
+	lv_point_t p; lv_indev_get_point(lv_indev_active(), &p);
+	int i = menu_at(p.x, p.y);
+	if (lv_event_get_code(e) == LV_EVENT_HOVER_OVER || lv_event_get_code(e) == LV_EVENT_PRESSING) { if (i >= 0 && i != menu_cur) menu_show(i); return; }
+	if (i >= 0 && i != menu_cur) menu_show(i); else menu_close();
+}
+static void menu_setup(lv_obj_t *mb)
+{
+	menu_bar = mb;
+	menu_hl = box(mb, 0, 3, 10, 20, 0xffffff, 60, 5); lv_obj_add_flag(menu_hl, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_move_background(menu_hl);
+	lv_obj_add_flag(mb, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_event_cb(mb, menu_title_cb, LV_EVENT_PRESSED, NULL);
+	menu_catch = box(lv_layer_top(), 0, 0, W, H, 0, LV_OPA_TRANSP, 0);
+	lv_obj_add_flag(menu_catch, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(menu_catch, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_add_event_cb(menu_catch, menu_catch_cb, LV_EVENT_PRESSED, NULL);
+}
+/* About <App>: what XNU knows about that app's process */
+static void info_open(win_t *app)
+{
+	if (!w_info) return;
+	if (app == w_info) return;
+	lv_obj_clean(w_info->body);
+	lv_obj_t *b = w_info->body;
+	int pid = 0; const char *bundle = NULL;
+	client_t *c = client_of(app);
+	if (c) { pid = c->pid; bundle = c->app ? c->app->bundle : NULL; }
+	static char title[80]; snprintf(title, sizeof title, "About %s", app->name); w_info->name = title;
+	lv_label_set_text(lv_obj_get_child(w_info->title, -1), title);
+	lv_obj_t *t = text(b, app->name, F20, 0x1d1d1f); lv_obj_set_pos(t, 20, 14);
+	char v[5][120];
+	snprintf(v[0], 120, "%s", c ? "an app process (window server client)" : "built into the desktop process");
+	snprintf(v[1], 120, "%s", bundle ? bundle : "/usr/bin/desktop");
+	if (!pid) pid = getpid();
+	snprintf(v[2], 120, "%d", pid);
+	snprintf(v[3], 120, "%s", proc_kind(pid));
+	snprintf(v[4], 120, "%d", c ? getpid() : getppid());
+	const char *k[] = { "Kind", "Bundle", "PID", "Architecture", "Parent PID" };
+	for (int i = 0; i < 5; i++) {
+		lv_obj_t *a = text(b, k[i], F12, 0x6e6e73); lv_obj_set_pos(a, 20, 52 + i * 20);
+		lv_obj_t *d = text(b, v[i], F12, 0x1d1d1f); lv_obj_set_pos(d, 110, 52 + i * 20);
+	}
+	win_open(w_info);
+}
+
+/* ---------------------------------------------------------------- Spotlight (⌃Space, or the magnifier) */
+typedef struct { const char *name, *kind; const uint32_t *icon; win_t **win; app_entry_t *app; void (*fn)(void *); } spot_t;
+static void mc_toggle(void *a);
+static spot_t spots[16]; static int nspots;
+static lv_obj_t *sp_panel, *sp_field, *sp_text, *sp_caret, *sp_list, *sp_hint;
+static char sp_q[48]; static int sp_sel, sp_res[8], sp_nres;
+static lv_image_dsc_t sp_icon_dsc[16];
+static int spot_open(void) { return sp_panel && !lv_obj_has_flag(sp_panel, LV_OBJ_FLAG_HIDDEN); }
+static int spot_score(const char *name, const char *q)
+{
+	if (!*q) return 0;
+	size_t n = strlen(q);
+	if (!strncasecmp(name, q, n)) return 3;
+	for (const char *p = name; *p; p++) if ((p == name || p[-1] == ' ') && !strncasecmp(p, q, n)) return 2;
+	for (const char *p = name; *p; p++) if (!strncasecmp(p, q, n)) return 1;
+	return 0;
+}
+static void spot_run(int i);
+static void spot_row_cb(lv_event_t *e) { spot_run((int)(intptr_t)lv_event_get_user_data(e)); }
+static void spot_render(void)
+{
+	lv_label_set_text(sp_text, sp_q[0] ? sp_q : "Spotlight Search");
+	lv_obj_set_style_text_color(sp_text, C(sp_q[0] ? 0x1d1d1f : 0x9a9aa0), 0);
+	lv_obj_update_layout(sp_text);
+	lv_obj_set_x(sp_caret, sp_q[0] ? lv_obj_get_x(sp_text) + lv_obj_get_width(sp_text) + 1 : lv_obj_get_x(sp_text));
+	sp_nres = 0;
+	for (int lvl = 3; lvl >= 1; lvl--) for (int i = 0; i < nspots && sp_nres < 6; i++) if (spot_score(spots[i].name, sp_q) == lvl) sp_res[sp_nres++] = i;
+	if (sp_sel >= sp_nres) sp_sel = sp_nres ? sp_nres - 1 : 0;
+	lv_obj_clean(sp_list);
+	for (int r = 0; r < sp_nres; r++) {
+		spot_t *t = &spots[sp_res[r]];
+		lv_obj_t *row = box(sp_list, 6, r * 42, 548, 40, 0x2f6fe4, r == sp_sel ? LV_OPA_COVER : LV_OPA_TRANSP, 8);
+		lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_style_bg_opa(row, 90, LV_STATE_HOVERED);
+		lv_obj_add_event_cb(row, spot_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)sp_res[r]);
+		if (t->icon) {
+			lv_image_dsc_t *d = &sp_icon_dsc[sp_res[r]];
+			d->header.magic = LV_IMAGE_HEADER_MAGIC; d->header.cf = LV_COLOR_FORMAT_ARGB8888;
+			d->header.w = 48; d->header.h = 48; d->header.stride = 48 * 4; d->data_size = 48 * 48 * 4; d->data = (const uint8_t *)t->icon;
+			lv_obj_t *ic = lv_image_create(row); lv_image_set_src(ic, d);
+			lv_image_set_scale(ic, 256 * 32 / 48); lv_obj_set_pos(ic, -2, -4);
+		}
+		lv_obj_t *l = text(row, t->name, F16, r == sp_sel ? 0xffffff : 0x1d1d1f); lv_obj_set_pos(l, 48, 10);
+		lv_obj_t *k = text(row, t->kind, F12, r == sp_sel ? 0xdce6fb : 0x8e8e93); lv_obj_align(k, LV_ALIGN_RIGHT_MID, -14, 0);
+	}
+	int h = 56 + (sp_nres ? sp_nres * 42 + 12 : 0);
+	lv_obj_set_height(sp_panel, h);
+	lv_obj_set_y(sp_list, 58);
+	if (sp_nres) lv_obj_remove_flag(sp_list, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(sp_list, LV_OBJ_FLAG_HIDDEN);
+}
+static void spot_fade(void *o, int32_t v)
+{
+	lv_obj_set_style_opa(o, (lv_opa_t)v, 0);
+	lv_obj_set_style_transform_pivot_x(o, 280, 0); lv_obj_set_style_transform_pivot_y(o, 28, 0);
+	lv_obj_set_style_transform_scale(o, 236 + 20 * v / 255, 0);
+}
+static void spot_fade_done(lv_anim_t *a) { lv_obj_set_style_transform_scale(a->var, 256, 0); lv_obj_set_style_opa(a->var, LV_OPA_COVER, 0); }
+static void blink(lv_timer_t *t) { (void)t; if (spot_open()) { if (lv_obj_has_flag(sp_caret, LV_OBJ_FLAG_HIDDEN)) lv_obj_remove_flag(sp_caret, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(sp_caret, LV_OBJ_FLAG_HIDDEN); } }
+static void spot_close(void) { if (sp_panel) lv_obj_add_flag(sp_panel, LV_OBJ_FLAG_HIDDEN); }
+static void spot_show(void *a)
+{
+	(void)a;
+	menu_close();
+	if (spot_open()) { spot_close(); return; }
+	sp_q[0] = 0; sp_sel = 0;
+	lv_obj_remove_flag(sp_panel, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(sp_panel);
+	spot_render();
+	lv_anim_t an; lv_anim_init(&an); lv_anim_set_var(&an, sp_panel); lv_anim_set_exec_cb(&an, spot_fade);
+	lv_anim_set_values(&an, 0, 255); lv_anim_set_duration(&an, 150); lv_anim_set_path_cb(&an, lv_anim_path_ease_out);
+	lv_anim_set_completed_cb(&an, spot_fade_done); lv_anim_start(&an);
+}
+static void spot_run(int i)
+{
+	spot_t *t = &spots[i];
+	spot_close();
+	printf("desktop: spotlight → %s\n", t->name); fflush(stdout);
+	if (t->app) app_launch(t->app, t->app->bundle);
+	else if (t->win && *t->win) win_open(*t->win);
+	else if (t->fn) t->fn(NULL);
+}
+static int spot_key(unsigned c)   /* 1 = taken */
+{
+	if (!spot_open()) return 0;
+	size_t n = strlen(sp_q);
+	if (c == 27) spot_close();
+	else if (c == 13) { if (sp_nres) spot_run(sp_res[sp_sel]); }
+	else if (c == 8 || c == 127) { if (n) sp_q[n - 1] = 0; sp_sel = 0; spot_render(); }
+	else if (c == 0xE004) { if (sp_sel + 1 < sp_nres) sp_sel++; spot_render(); }
+	else if (c == 0xE003) { if (sp_sel) sp_sel--; spot_render(); }
+	else if (c >= 32 && c < 127 && n < sizeof sp_q - 1) { sp_q[n] = (char)c; sp_q[n + 1] = 0; sp_sel = 0; spot_render(); }
+	return 1;
+}
+static void spot_add(const char *name, const char *kind, const uint32_t *icon, win_t **w, app_entry_t *app, void (*fn)(void *))
+{
+	if (nspots < 16) spots[nspots++] = (spot_t){ name, kind, icon, w, app, fn };
+}
+static void spot_mag(lv_obj_t *parent, int x, int y, uint32_t col)   /* a magnifier glyph: ring + handle */
+{
+	lv_obj_t *ring = box(parent, x, y, 13, 13, 0, LV_OPA_TRANSP, LV_RADIUS_CIRCLE);
+	lv_obj_set_style_border_width(ring, 2, 0); lv_obj_set_style_border_color(ring, C(col), 0);
+	lv_obj_t *h = box(parent, x + 10, y + 12, 7, 2, col, LV_OPA_COVER, 1);
+	lv_obj_set_style_transform_rotation(h, 450, 0); lv_obj_set_style_transform_pivot_x(h, 0, 0); lv_obj_set_style_transform_pivot_y(h, 1, 0);
+	lv_obj_remove_flag(ring, LV_OBJ_FLAG_CLICKABLE); lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE);
+}
+static void spot_bar_cb(lv_event_t *e) { (void)e; spot_show(NULL); }
+static void spot_setup(lv_obj_t *mb)
+{
+	extern const uint32_t icon_finder[], icon_terminal[], icon_activity[], icon_calculator[], icon_life[], icon_doom[], icon_sketch[], icon_about[];
+	spot_add("Calculator", "Application · arm64", icon_calculator, NULL, &apps[0], NULL);
+	spot_add("Life", "Application · Intel", icon_life, NULL, &apps[1], NULL);
+	spot_add("Doom", "Application · arm64", icon_doom, NULL, &apps[2], NULL);
+	spot_add("Finder", "Application", icon_finder, &w_fi, NULL, NULL);
+	spot_add("Terminal", "Application", icon_terminal, &w_term, NULL, NULL);
+	spot_add("Activity Monitor", "Application", icon_activity, &w_am, NULL, NULL);
+	spot_add("Sketch", "Application", icon_sketch, &w_sk, NULL, NULL);
+	spot_add("About This Mac", "System", icon_about, &w_about, NULL, NULL);
+	spot_add("Mission Control", "Command · F3", NULL, NULL, NULL, mc_toggle);
+	spot_add("Bring All to Front", "Command", NULL, NULL, NULL, act_front);
+	spot_add("Hide Others", "Command", NULL, NULL, NULL, act_hide_others);
+	sp_panel = box(lv_layer_top(), (W - 560) / 2, 118, 560, 56, 0xf4f3f7, 238, 14);
+	lv_obj_set_style_border_width(sp_panel, 1, 0); lv_obj_set_style_border_color(sp_panel, C(0x000000), 0); lv_obj_set_style_border_opa(sp_panel, 35, 0);
+	lv_obj_set_style_shadow_width(sp_panel, 60, 0); lv_obj_set_style_shadow_offset_y(sp_panel, 18, 0); lv_obj_set_style_shadow_opa(sp_panel, LV_OPA_40, 0);
+	lv_obj_remove_flag(sp_panel, LV_OBJ_FLAG_SCROLLABLE);
+	spot_mag(sp_panel, 20, 19, 0x6e6e73);
+	sp_text = text(sp_panel, "", F20, 0x1d1d1f); lv_obj_set_pos(sp_text, 50, 15);
+	sp_caret = box(sp_panel, 50, 16, 2, 25, 0x2f6fe4, LV_OPA_COVER, 1);
+	sp_list = box(sp_panel, 0, 58, 560, 300, 0, LV_OPA_TRANSP, 0);
+	lv_obj_remove_flag(sp_list, LV_OBJ_FLAG_SCROLLABLE); lv_obj_remove_flag(sp_list, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_t *sep = box(sp_panel, 0, 55, 560, 1, 0x000000, 25, 0); (void)sep;
+	sp_hint = NULL;
+	lv_obj_add_flag(sp_panel, LV_OBJ_FLAG_HIDDEN);
+	lv_timer_create(blink, 530, NULL);
+	/* the magnifier in the menu bar */
+	lv_obj_t *mag = box(mb, W - 222, 3, 22, 20, 0xffffff, LV_OPA_TRANSP, 5);
+	lv_obj_add_flag(mag, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_bg_opa(mag, 50, LV_STATE_PRESSED);
+	lv_obj_add_event_cb(mag, spot_bar_cb, LV_EVENT_CLICKED, NULL);
+	spot_mag(mag, 4, 2, 0xf2f2f7);
+}
+
+/* ---------------------------------------------------------------- Mission Control (F3, ⌃↑) */
+/* every visible window shrinks into a grid over a dimmed desktop (scale + translate, 320 ms); click one to bring
+ * it back, or anywhere else to leave. */
+static lv_obj_t *mc_dim, *mc_catch, *mc_label[WIN_MAX];
+static win_t *mc_w[WIN_MAX]; static int mc_n;
+static int32_t mc_tx[WIN_MAX], mc_ty[WIN_MAX], mc_sc[WIN_MAX];
+static lv_area_t mc_cell[WIN_MAX];
+static void mc_step(void *var, int32_t v)   /* v: 0 (normal) .. 1024 (in the grid) */
+{
+	(void)var;
+	for (int i = 0; i < mc_n; i++) {
+		lv_obj_t *o = mc_w[i]->obj;
+		lv_obj_set_style_transform_pivot_x(o, 0, 0); lv_obj_set_style_transform_pivot_y(o, 0, 0);
+		lv_obj_set_style_transform_scale(o, 256 + (mc_sc[i] - 256) * v / 1024, 0);
+		lv_obj_set_style_translate_x(o, mc_tx[i] * v / 1024, 0); lv_obj_set_style_translate_y(o, mc_ty[i] * v / 1024, 0);
+	}
+	lv_obj_set_style_bg_opa(mc_dim, (lv_opa_t)(110 * v / 1024), 0);
+}
+static win_t *mc_pick;
+static void mc_out_done(lv_anim_t *a)
+{
+	(void)a;
+	for (int i = 0; i < mc_n; i++) win_anim_clear(mc_w[i]->obj);
+	lv_obj_add_flag(mc_dim, LV_OBJ_FLAG_HIDDEN);
+	if (mc_pick) set_focus(mc_pick);
+	mc_n = 0; mc_on = 0;
+}
+static void mc_in_done(lv_anim_t *a)
+{
+	(void)a;
+	for (int i = 0; i < mc_n; i++) {
+		if (!mc_label[i]) { mc_label[i] = text(lv_layer_top(), "", F12, 0xffffff); }
+		lv_label_set_text(mc_label[i], mc_w[i]->name);
+		lv_obj_update_layout(mc_label[i]);
+		lv_obj_set_pos(mc_label[i], (mc_cell[i].x1 + mc_cell[i].x2) / 2 - lv_obj_get_width(mc_label[i]) / 2, mc_cell[i].y2 + 6);
+		lv_obj_remove_flag(mc_label[i], LV_OBJ_FLAG_HIDDEN);
+	}
+}
+static void mc_anim(int in)
+{
+	lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, mc_dim); lv_anim_set_exec_cb(&a, mc_step);
+	lv_anim_set_values(&a, in ? 0 : 1024, in ? 1024 : 0); lv_anim_set_duration(&a, in ? 340 : 260);
+	lv_anim_set_path_cb(&a, in ? lv_anim_path_ease_out : lv_anim_path_ease_in_out);
+	lv_anim_set_completed_cb(&a, in ? mc_in_done : mc_out_done); lv_anim_start(&a);
+}
+static void mc_leave(win_t *pick)
+{
+	if (!mc_on || mc_on == 2) return;
+	mc_on = 2; mc_pick = pick;
+	for (int i = 0; i < WIN_MAX; i++) if (mc_label[i]) lv_obj_add_flag(mc_label[i], LV_OBJ_FLAG_HIDDEN);
+	lv_obj_add_flag(mc_catch, LV_OBJ_FLAG_HIDDEN);
+	if (pick) {   /* the picked window lands on top */
+		for (int i = 0; i < mc_n; i++) if (mc_w[i] == pick) lv_obj_move_foreground(pick->obj);
+	}
+	mc_anim(0);
+}
+static void mc_catch_cb(lv_event_t *e)
+{
+	(void)e;
+	lv_point_t p; lv_indev_get_point(lv_indev_active(), &p);
+	for (int i = 0; i < mc_n; i++)
+		if (p.x >= mc_cell[i].x1 && p.x <= mc_cell[i].x2 && p.y >= mc_cell[i].y1 && p.y <= mc_cell[i].y2 + 20) { mc_leave(mc_w[i]); return; }
+	mc_leave(NULL);
+}
+static void mc_toggle(void *a)
+{
+	(void)a;
+	if (mc_on == 1) { mc_leave(focused); return; }
+	if (mc_on) return;
+	menu_close(); spot_close();
+	mc_n = 0;
+	for (int i = 0; i < (int)lv_obj_get_child_count(layer) && mc_n < WIN_MAX; i++) {
+		lv_obj_t *o = lv_obj_get_child(layer, i);
+		for (int k = 0; k < nwins; k++) if (wins[k]->obj == o && !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) && !wins[k]->anim) mc_w[mc_n++] = wins[k];
+	}
+	if (!mc_n) return;
+	int cols = mc_n <= 1 ? 1 : mc_n <= 4 ? 2 : mc_n <= 9 ? 3 : 4, rows = (mc_n + cols - 1) / cols;
+	int ax = 40, ay = 50, aw = W - 80, ah = H - 50 - 110;
+	int cw = aw / cols, ch = ah / rows;
+	for (int i = 0; i < mc_n; i++) {
+		lv_obj_t *o = mc_w[i]->obj;
+		int ow = lv_obj_get_width(o), oh = lv_obj_get_height(o), ox = lv_obj_get_x(o), oy = lv_obj_get_y(o);
+		int r = i / cols, c = i % cols, inrow = r == rows - 1 ? mc_n - r * cols : cols;
+		int rowx = ax + (aw - inrow * cw) / 2;
+		float sc = fminf(fminf((cw - 28) / (float)ow, (ch - 34) / (float)oh), 0.85f);
+		int tw = (int)(ow * sc), th = (int)(oh * sc);
+		int tx = rowx + c * cw + (cw - tw) / 2, ty = ay + r * ch + (ch - 20 - th) / 2;
+		mc_sc[i] = (int32_t)(256 * sc); mc_tx[i] = tx - ox; mc_ty[i] = ty - oy;
+		mc_cell[i] = (lv_area_t){ tx, ty, tx + tw, ty + th };
+	}
+	mc_on = 1; mc_pick = NULL;
+	lv_obj_remove_flag(mc_dim, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(mc_catch, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(mc_catch);
+	printf("desktop: mission control, %d windows\n", mc_n); fflush(stdout);
+	mc_anim(1);
+}
+static void mc_setup(lv_obj_t *scr)
+{
+	mc_dim = box(scr, 0, 0, W, H, 0x05040c, LV_OPA_TRANSP, 0);
+	lv_obj_remove_flag(mc_dim, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(mc_dim, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_move_to_index(mc_dim, 1);   /* above the wallpaper, below the windows */
+	mc_catch = box(lv_layer_top(), 0, 0, W, H, 0, LV_OPA_TRANSP, 0);
+	lv_obj_add_flag(mc_catch, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(mc_catch, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_add_event_cb(mc_catch, mc_catch_cb, LV_EVENT_CLICKED, NULL);
+}
+/* ⌘ shortcuts and the two global keys */
+static int shortcut(unsigned code)
+{
+	if (code == KWFB_K_SPOTLIGHT) { spot_show(NULL); return 1; }
+	if (code == KWFB_K_MISSION) { mc_toggle(NULL); return 1; }
+	if (code < KWFB_K_CMD || code >= KWFB_K_CMD + 128) return 0;
+	switch (code - KWFB_K_CMD) {
+	case 'q': case 'w': act_close(NULL); break;
+	case 'm': case 'h': act_min(NULL); break;
+	case 'n': win_open(w_fi); break;
+	case ' ': spot_show(NULL); break;
+	}
+	return 1;
+}
+
 int main(int argc, char **argv)
 {
-	signal(SIGPIPE, SIG_IGN);
+	signal(SIGPIPE, SIG_IGN); crash_install("desktop");
 	fbfd = open("/dev/fb0", O_RDWR);
 	if (fbfd < 0) { perror("desktop: /dev/fb0"); return 1; }
 	struct kwfb_info info;
@@ -983,13 +1506,15 @@ int main(int argc, char **argv)
 	lv_obj_t *mb = box(scr, 0, 0, W, 26, 0x101018, LV_OPA_40, 0);
 	lv_obj_t *logo = box(mb, 14, 7, 12, 12, 0xffffff, LV_OPA_COVER, LV_RADIUS_CIRCLE);
 	lv_obj_set_style_bg_grad_color(logo, C(0xf9b46b), 0); lv_obj_set_style_bg_grad_dir(logo, LV_GRAD_DIR_VER, 0);
+	menu_logo = logo;
 	menu_app = text(mb, "Desktop", F14, 0xffffff); lv_obj_set_pos(menu_app, 38, 4);
+	lv_obj_set_style_text_font(menu_app, &inter_14, 0);
 	const char *menus[] = { "File", "Edit", "View", "Window", "Help" };
 	for (int i = 0; i < 5; i++) { menus_l[i] = text(mb, menus[i], F14, 0xf2f2f7); lv_obj_set_pos(menus_l[i], 150 + i * 60, 4); }
 	set_focus(NULL);
 	char rel[32]; str_sysctl("kern.osrelease", rel, sizeof rel);
 	char right[64]; snprintf(right, sizeof right, "XNU on wasm  " LV_SYMBOL_BATTERY_FULL);
-	lv_obj_t *rl = text(mb, right, F14, 0xf2f2f7); lv_obj_align(rl, LV_ALIGN_RIGHT_MID, -190, 0);
+	lv_obj_t *rl = text(mb, right, F14, 0xf2f2f7); lv_obj_align(rl, LV_ALIGN_RIGHT_MID, -232, 0);
 	clock_l = text(mb, "", F14, 0xffffff); lv_obj_align(clock_l, LV_ALIGN_RIGHT_MID, -14, 0);
 	lv_obj_set_width(clock_l, 170); lv_obj_set_style_text_align(clock_l, LV_TEXT_ALIGN_RIGHT, 0);
 	lv_timer_create(clock_tick, 1000, NULL); clock_tick(NULL);
@@ -1000,11 +1525,20 @@ int main(int argc, char **argv)
 	win_t *fi = window("Finder", 120, 110, 560, 330, 0); fi_build(fi);
 	win_t *term = window("Terminal", 230, 160, TCOLS * 8 + 20, TROWS * 17 + 30 + 18, 1); term_build(term);
 	win_t *sk = window("Sketch", 330, 60, 420, 330, 0); sk_build(sk);
+	w_about = about; w_am = am; w_fi = fi; w_term = term; w_sk = sk;
+	w_info = window("Info", 380, 140, 400, 196, 0);
+	lv_obj_remove_flag(w_info->body, LV_OBJ_FLAG_SCROLLABLE);
+	menu_setup(mb);
+	spot_setup(mb);
+	mc_setup(scr);
 
 	/* dock */
 	int nd = 8, dw = 10 + nd * 58;
 	lv_obj_t *dock = box(scr, (W - dw) / 2, H - 76, dw, 68, 0xffffff, 70, 20);
 	lv_obj_set_style_border_width(dock, 1, 0); lv_obj_set_style_border_color(dock, C(0xffffff), 0); lv_obj_set_style_border_opa(dock, 90, 0);
+	lv_obj_add_flag(dock, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+	lv_obj_add_event_cb(dock, dock_ext_cb, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL); lv_obj_refresh_ext_draw_size(dock);
+	dock_tm = lv_timer_create(dock_mag_tick, 16, NULL); lv_timer_pause(dock_tm);
 	dock_icon(dock, 0, icon_finder, fi);
 	dock_icon(dock, 1, icon_terminal, term);
 	dock_icon(dock, 2, icon_activity, am);
