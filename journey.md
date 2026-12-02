@@ -278,3 +278,11 @@ bsd/dev/wasm/kern_machdep.c):
 - ports/build.sh builds QuickJS 2026-06-04 (bellard.org, MIT, sha256 b376e839…ad2a). A host qjsc compiles repl.js; then universal Mach-O (arm64 + x86-64) + static aarch64-linux ELF. Needed: -include malloc.h (malloc_usable_size; __APPLE__ is undefined in xnu-cc) and dlstub.c (no dyld → dlopen returns NULL with a clear dlerror).
 - demo.js (closures, BigInt, regex, Array.at, reduce): identical output from Node on the host, Linux ELF, Darwin arm64 and Darwin x86-64. Chromium duo page: Linux 0.42 s, XNU arm64 0.52 s, XNU x86-64 1.38 s. Headless: arm64 0.40 s, x86-64 1.52 s.
 - duo "js ×3" button, tour 7b, index button. Note: the first demo.js (fib 22, 3000 primes) took 6.7 s arm64 / 29 s x86-64 under emulation, so it was lightened.
+
+## 2026-12-02 13:54 -03 — MicroPython 1.29.0 on XNU (both ISAs) + two musl-darwin pthread bugs fixed
+- MicroPython unix port (MIT, sha256 d925a7c6…eca0) built with xnu-cc. It needed setjmp NLR/GC regs (its x86-64 asm adds Apple's '_' only under __APPLE__), -Wl,-dead_strip instead of -Map/--gc-sections, and no ffi/ssl/btree.
+- Missing libm entry points: clang emits __sincos_stret / __exp10 for Darwin targets. Added to musl (src/math/darwin_stret.c). Checked that they call sincos/exp10 and don't recurse.
+- First run segfaulted in pthread_mutex_unlock (NULL store). LakoMoor's darwin trylock never links owner mutexes onto the robust list, but generic unlock unlinks them. Added a darwin pthread_mutex_unlock.c. Also, my thread ids started at 0x40000000, which is musl's owner-died bit in the mutex word, so recursive mutexes on secondary threads would EPERM. They now start at 0x100000.
+- zig cc -E drops its musl include path for stdin and multi-file input (falls back to /usr/include). x86guest/ports/zigcc-linux-arm64 is a wrapper for the Linux ELF build.
+- demo.py (_thread ×4 + lock, json, re, hashlib.sha256, bigint): the same output on Linux ELF (0.19 s), Darwin arm64 (0.17 s), Darwin x86-64 (0.42 s) in Chromium. The sha256 prefix 031f55db7f8d matches sha256sum in the duo sha256 test.
+- Float note: cmath.exp(1j*pi) imag prints 1.224646799147353e-16 on arm64 and 1.2246467991473532e-16 on x86-64. This is a 1-ulp difference, likely FMA contraction on arm64; not investigated further.

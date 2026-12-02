@@ -31,7 +31,7 @@ busybox-x86_64 seq 1 20000 | /bin/busybox grep 7 | busybox-x86_64 sha256sum
 h "7. Sticky arch, as under Rosetta: an x86-64 zsh's universal children pick x86-64 too"
 n "   \$ arch -x86_64 zsh -c '...'     (/bin/zsh, /bin/busybox, /bin/bash are universal)"
 arch -x86_64 zsh -c 'print "   zsh $ZSH_VERSION runs as: $(arch)";  print "   its child busybox uname -m: $(uname -m)"; print "   its child bash: $(bash -c "echo \$BASH_VERSION as \$(arch)")"; print "   arch -arm64 uname -m: $(arch -arm64 uname -m)   (arm64 reports wasm)"'
-h "7b. Real programs from source: SQLite 3.50.4, Lua 5.4.7, QuickJS, universal, both slices"
+h "7b. Real programs from source: SQLite, Lua, QuickJS, MicroPython, universal, both slices"
 n "   \$ sqlite3 < demo.sql              (recursive CTE, 20000 rows, aggregates)"
 sqlite3 < /usr/share/demo/demo.sql | head -1
 n "   \$ arch -x86_64 sqlite3 < demo.sql"
@@ -40,6 +40,8 @@ n "   \$ lua demo.lua; arch -x86_64 lua demo.lua"
 lua /usr/share/demo/demo.lua; arch -x86_64 lua /usr/share/demo/demo.lua
 n "   \$ qjs demo.js; arch -x86_64 qjs demo.js    (QuickJS: JavaScript in Darwin in wasm in JavaScript)"
 qjs /usr/share/demo/demo.js; arch -x86_64 qjs /usr/share/demo/demo.js
+n "   \$ micropython demo.py; arch -x86_64 micropython demo.py   (Python, _thread on bsdthreads)"
+micropython /usr/share/demo/demo.py; arch -x86_64 micropython /usr/share/demo/demo.py
 h "8. CoreMark, same source, both ISAs (short run; >=10 s runs are in the README)"
 n "   arm64 :"; coremark-arm64 0x0 0x0 0x66 ${CM_ARM:-600} | grep -E "Iterations/Sec|Correct|seedcrc"
 n "   x86_64:"; coremark-x86_64 0x0 0x0 0x66 ${CM_X86:-120} | grep -E "Iterations/Sec|Correct|seedcrc"

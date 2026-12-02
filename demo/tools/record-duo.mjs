@@ -10,7 +10,8 @@ for (let i = 0; i < a.length; i++) { if (a[i] === '--out') out = a[++i]; else if
 if (!cmds.length) cmds = ['uname -a', 'echo hello from both kernels | sha256sum', 'seq 1 20000 | grep 7 | sha256sum', 'uname -m|||arch -x86_64 uhello',
   'time sqlite3 < /opt/ports/share/demo.sql|||time sqlite3 < /usr/share/demo/demo.sql; time arch -x86_64 sqlite3 < /usr/share/demo/demo.sql',
   'time lua /opt/ports/share/demo.lua|||time lua /usr/share/demo/demo.lua; time arch -x86_64 lua /usr/share/demo/demo.lua',
-  'qjs /opt/ports/share/demo.js on Linux $(uname -m)|||qjs /usr/share/demo/demo.js on Darwin $(arch); arch -x86_64 qjs /usr/share/demo/demo.js on Darwin $(arch -x86_64 arch)', ':wormhole', ':dbhole'];
+  'qjs /opt/ports/share/demo.js on Linux $(uname -m)|||qjs /usr/share/demo/demo.js on Darwin $(arch); arch -x86_64 qjs /usr/share/demo/demo.js on Darwin $(arch -x86_64 arch)',
+  'micropython /opt/ports/share/demo.py on Linux $(uname -m)|||micropython /usr/share/demo/demo.py on Darwin $(arch); arch -x86_64 micropython /usr/share/demo/demo.py on Darwin $(arch -x86_64 arch)', ':wormhole', ':dbhole'];
 fs.mkdirSync(out, { recursive: true });
 const t0 = Date.now(), ts = () => ((Date.now() - t0) / 1000).toFixed(2), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: '/opt/ungoogled-chromium/chrome', headless: 'new',
@@ -26,7 +27,7 @@ await page.goto(url, { waitUntil: 'load' });
 console.log(`[${ts()}] page loaded; crossOriginIsolated=${await page.evaluate(() => crossOriginIsolated)}`);
 await page.waitForFunction(() => window.__duo && window.__duo.ready, { timeout: 90000 }).catch(async (e) => console.log('not ready', JSON.stringify(await page.evaluate(() => window.__duo?.state))));
 console.log(`[${ts()}] READY`, await page.evaluate(() => document.querySelector('#ls').textContent + ' | ' + document.querySelector('#ds').textContent));
-if (cmds.some((c) => /sqlite|lua|qjs|dbhole/.test(c))) { await page.waitForFunction(() => window.__duo.state.ports, { timeout: 60000 }).catch(() => console.log('ports not mounted'));
+if (cmds.some((c) => /sqlite|lua|qjs|micropython|dbhole/.test(c))) { await page.waitForFunction(() => window.__duo.state.ports, { timeout: 60000 }).catch(() => console.log('ports not mounted'));
   console.log(`[${ts()}] ports:`, await page.evaluate(() => document.querySelector('#ls').textContent)); }
 await sleep(800);
 await page.screenshot({ path: path.join(out, 'duo-01-booted.png') });
@@ -34,7 +35,7 @@ let n = 2;
 for (const c of cmds) { const [l, d] = c.includes('|||') ? c.split('|||') : [c, c];
   if (c === ':wormhole') { console.log(`[${ts()}] wormhole`); const r = await page.evaluate(() => window.__duo.wormhole()); console.log(`[${ts()}] wormhole carried`, JSON.stringify(r)); await sleep(3000); }
   else if (c === ':dbhole') { console.log(`[${ts()}] dbhole`); const r = await page.evaluate(() => window.__duo.dbhole()); console.log(`[${ts()}] dbhole carried`, JSON.stringify(r)); await sleep(3000); }
-  else { console.log(`[${ts()}] both: ${l}  /  ${d}`); await page.evaluate((l, d) => window.__duo.both(l, d), l, d); await sleep(/sqlite|lua|qjs/.test(c) ? 7000 : 3500); }
+  else { console.log(`[${ts()}] both: ${l}  /  ${d}`); await page.evaluate((l, d) => window.__duo.both(l, d), l, d); await sleep(/sqlite|lua|qjs|micropython/.test(c) ? 7000 : 3500); }
   await page.screenshot({ path: path.join(out, `duo-${String(n++).padStart(2, '0')}.png`) }); }
 await sleep(800);
 const [lt, dt] = await page.evaluate(() => window.__duo.dump());

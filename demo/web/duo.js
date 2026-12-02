@@ -36,16 +36,16 @@ let vm;
   } catch (e) { $('#ls').textContent = 'error: ' + e.message; console.log('linux error', e.stack || e); }
 })();
 
-// The same SQLite 3.50.4 / Lua 5.4.7 / QuickJS 2026-06-04 sources, built three ways (x86guest/ports/build.sh): a static aarch64 Linux ELF,
+// The same SQLite 3.50.4 / Lua 5.4.7 / QuickJS 2026-06-04 / MicroPython 1.29.0 sources, built three ways (x86guest/ports/build.sh): a static aarch64 Linux ELF,
 // mounted into the Linux VM from page memory, and arm64 + x86_64 Mach-O slices already in the XNU rootfs.
 async function mountPorts() {
   const get = async (n) => new Uint8Array(await (await fetch('/ports/' + n)).arrayBuffer());
   const fs = { bin: {}, share: {} };
-  const [sq, lu, qj, sql, lua, js] = await Promise.all(['sqlite3.linux-arm64', 'lua.linux-arm64', 'qjs.linux-arm64', 'demo.sql', 'demo.lua', 'demo.js'].map(get));
+  const [sq, lu, qj, mp, sql, lua, js, py] = await Promise.all(['sqlite3.linux-arm64', 'lua.linux-arm64', 'qjs.linux-arm64', 'micropython.linux-arm64', 'demo.sql', 'demo.lua', 'demo.js', 'demo.py'].map(get));
   const { MemoryFs } = await import('/unkernel/web.mjs');
   const m = new MemoryFs();
-  m.writeFile('bin/sqlite3', sq, { mode: 0o755 }); m.writeFile('bin/lua', lu, { mode: 0o755 }); m.writeFile('bin/qjs', qj, { mode: 0o755 });
-  m.writeFile('share/demo.sql', sql); m.writeFile('share/demo.lua', lua); m.writeFile('share/demo.js', js);
+  m.writeFile('bin/sqlite3', sq, { mode: 0o755 }); m.writeFile('bin/lua', lu, { mode: 0o755 }); m.writeFile('bin/qjs', qj, { mode: 0o755 }); m.writeFile('bin/micropython', mp, { mode: 0o755 });
+  m.writeFile('share/demo.sql', sql); m.writeFile('share/demo.lua', lua); m.writeFile('share/demo.js', js); m.writeFile('share/demo.py', py);
   await vm.mount('/opt/ports', m, { readOnly: true });
   state.ports = true;
   vm.write('export PATH=/opt/ports/bin:$PATH; clear\n');
