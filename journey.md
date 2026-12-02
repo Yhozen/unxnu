@@ -572,3 +572,13 @@ bsd/dev/wasm/kern_machdep.c):
 - Both fixes can be switched off (`wasm_noenter=0`, `wasm_retryyield=0`) for A/B runs.
 - **Stress 8** (4 parallel, 40 runs, fixes on): **37/40 clean, 0 freezes, 0 retry storms** (stress 7: 35/40 with 3 freezes; baseline 34/40).
   - Left: 2 IOPL stuck panics (caller label: **kmem_alloc**, i.e. a page that passed the claimability check got IOPL-wired before its turn) and 1 Life SIGSEGV at va 0x370 (x86-64 guest, kr 1 on retry too: a null-plus-offset read, not a kernel fault).
+
+## 2026-12-02 20:19 -03: IOPL boot panic found and fixed: stress 40/40
+
+- Holes for permanent ranges, attempt 1 (stress 9: 39/40). The framebuffer's 2.5 MB permanent range took a hole that could not be given back, then hit NO_SPACE, so /dev/fb0 was never made ("no kwfb line"). Holes for permanent ranges were then capped at 64 KB.
+- **Stress 10 (38/40)** named the IOPL caller: both stuck panics are `kmem_alloc (permanent, large, unchecked)`, the **framebuffer** (bsd/dev/wasm/kwfb.c, at 0.3 s of boot).
+  - Attempt 2: holes are never permanent (`entry->vme_permanent = false` on the hole) and can always be released. Stress 11 (37/40): one boot used up the range with 4 framebuffer-sized holes and got stuck after releasing them; 2 SIGILLs.
+- **Fix:** the framebuffer (header plus 1024×640×4) now lives in page-aligned kernel BSS. The kernel image is always mapped and never claimed. Only ioctls copy in and out (`d_mmap` is eno_mmap), so no vm_page is needed. The 642-page identity claim at boot is gone.
+- **Stress 12** (4 parallel, 40 runs): **40/40 clean, all 40 reached the desktop**: no freeze, no panic, no SIGILL, no SEGV. 3 runs took small kmem holes.
+- Stress so far: baseline 34/40 → fixes 1–3: 35/40 → NOENTER fix: 37/40 → + framebuffer in BSS: **40/40**.
+- Next: the SIGILL (rare: 2/40 in stress 11). The invalidate-and-retry leaves the same bad bytes, so either the page is not dropped or the cached file data is wrong. Values are now spelled out in hex and the ppn is compared before and after.
