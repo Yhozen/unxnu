@@ -286,3 +286,6 @@ bsd/dev/wasm/kern_machdep.c):
 - zig cc -E drops its musl include path for stdin and multi-file input (falls back to /usr/include). x86guest/ports/zigcc-linux-arm64 is a wrapper for the Linux ELF build.
 - demo.py (_thread ×4 + lock, json, re, hashlib.sha256, bigint): the same output on Linux ELF (0.19 s), Darwin arm64 (0.17 s), Darwin x86-64 (0.42 s) in Chromium. The sha256 prefix 031f55db7f8d matches sha256sum in the duo sha256 test.
 - Float note: cmath.exp(1j*pi) imag prints 1.224646799147353e-16 on arm64 and 1.2246467991473532e-16 on x86-64. This is a 1-ulp difference, likely FMA contraction on arm64; not investigated further.
+
+## 2026-12-02 14:03 -03 — resumed after the ~14:00 interruption; reel regression found
+- make-proof at 13:55: tour and duo OK, but the reel hung in Chromium after `arch -x86_64 zsh` (56 s for one command, then timeouts). Headless once showed "zsh: bus error  arch -x86_64 zsh" right after uhello; 5 reruns were clean, so it's intermittent. demo/proof restored to the last committed (good) set. Investigating.
