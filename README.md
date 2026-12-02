@@ -6,7 +6,8 @@ module and runs on **kwemu**, the user-mode CPU emulator from unkernel. It uses 
 end** and the **JIT tier**. It boots `launchd` → zsh in about 0.3 s headless and about 0.65 s in Chromium.
 
 **The headline: open the page and a Mac-style desktop is running on XNU about 2 s later, and every pixel of it comes
-from Mach-O processes on that kernel.** (`demo/web/index.html`; recorded in `demo/proof/desktop.mp4`.)
+from Mach-O processes on that kernel.** (`demo/web/index.html`; the 30 s hero recording is `demo/proof/hero.mp4`: boot log →
+desktop → Calculator → **Doom** → an Intel app → Activity Monitor; the longer tour is `demo/proof/desktop.mp4`.)
 
 1. XNU gets a display, in the way xnulinux gives XNU a Linux framebuffer: **`/dev/fb0`** (`kwfb`, a new BSD
    device in XNU's wasm machine layer). Its framebuffer is wired kernel memory, so the page reads the pixels straight
@@ -20,6 +21,10 @@ from Mach-O processes on that kernel.** (`demo/web/index.html`; recorded in `dem
    - **Calculator.app** is a universal binary (arm64 + x86-64) and runs arm64.
    - **Life.app** is universal too, but its Info.plist puts x86_64 first, so it runs as an **Intel app** on kwemu's
      x86-64 front end, through `arch -x86_64`, like a Rosetta app.
+   - **Doom.app** is doomgeneric (GPL-2.0) built from source as an arm64 Mach-O, playing Freedoom (BSD-3) episode 1
+     in a 640×400 window: keys and mouse go through the window server (Ctrl fires, Space opens, Shift runs).
+   - The Dock has 8 drawn icons, windows open, close and minimise with short scale/fade animations, and the wallpaper
+     is dithered so its gradients don't band.
 3. Everything in the windows is read from the running kernel:
    - **About This Mac** comes from `sysctl` (`kern.ostype`, `kern.osrelease`, `kern.version`, `hw.machine` = `wasm`,
      `hw.memsize`).
@@ -196,7 +201,8 @@ node --experimental-wasm-jspi headless.mjs -k kernel/xnu-x86.wasm -i kernel/root
      -c 'uname -srm' -c 'arch -x86_64 uhello' -c sigtest -c lifted    # --nojit, --timeout s
 
 # recorded proof (headless Chromium 156 via puppeteer-core):
-cd tools && node record-mac.mjs --video         # the desktop tour → proof/desktop.mp4 + desktop-NN-*.png (about 50 s)
+cd tools && node record-hero.mjs --video        # the 30 s hero → proof/hero.mp4 + hero-NN-*.png + hero-console.txt
+node record-mac.mjs --video                     # the desktop tour → proof/desktop.mp4 + desktop-NN-*.png (about 50 s)
 node fb-node.mjs --run "desktop --open about,life" --every 2000 --max 10 --out /tmp/fb   # headless, PNGs from XNU memory
 ../../macapp/try.sh apps /tmp/apps 14              # rebuild macapp, repack rootfs, run a scripted scene headless
 node record.mjs --tour --video --tag tour
@@ -204,7 +210,7 @@ node record-duo.mjs --video
 ./make-proof.sh                        # re-records everything in demo/proof (about 2 min)
 ```
 
-Guest commands to try (console): `desktop --open about,activity,finder,terminal,sketch,calculator,life`, `fbtest 300`,
+Guest commands to try (console): `desktop --open about,activity,finder,terminal,sketch,calculator,life,doom`, `fbtest 300`,
 `sleeptest`, `lifted` (pisetta), `hi-lifted`, `sqlite3-lifted < /usr/share/demo/demo.sql`,
 `qjs-lifted -e 'console.log(2n**64n)'`, `coremark-lifted 0 0 0x66 2000`, `tour`, `qjs /usr/share/demo/demo.js`,
 `arch -x86_64 micropython /usr/share/demo/demo.py`, `tlv`, `arch -x86_64 zsh` (then `arch`, `uname -m`, `bash`, `exit`), `threads`,
@@ -258,7 +264,13 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | **page load → Darwin prompt → desktop's first frame (Chromium 156, 1440×900)** | **0.64–0.82 s → 1.79–2.02 s** (worker marks: banner 0.24–0.38, launchd 0.53–0.72) |
 | desktop launch → first frame (headless) | 810–969 ms |
 | fbtest, 1024×640 full frames through KWFB_PRESENT (headless) | 436 frames/s |
-| Life.app (x86_64) through the window server | 16.3 generations/s (= its 60 ms timer; was 7.7/s before the socket-buffer fix) |
+| Life.app (x86_64) through the window server | 16.3 generations/s (measured with a 60 ms timer, its cap then; was 7.7/s before the socket-buffer fix; the timer is now 40 ms) |
+| **hero recording, Chromium 156 (record-hero.mjs)** | **Darwin prompt 0.41–0.61 s, desktop 1.71–1.93 s; 707–766 page frames in 26 s; video 30.0 s, 5.16 MB, 1440×900 30 fps** |
+| Doom.app, arm64 (headless, AK_STATS) | 45–66 fps app side (7.3–9 ms to send each 1 MB frame), 1612 frames in 30 s; about 44 page frames/s while playing in Chromium |
+| Doom.app / freedoom1.wad (episode 1, no sound lumps) | 0.58 MB / 17.47 MB |
+| rootfs-x86.cpio now (with Doom.app) / xnu-x86.wasm | 51.43 MB (21.90 MB gzip -9) / 11.38 MB (3.41 MB gzip -9) |
+| kwramfs written-file budget | 4 MB in 64 KiB chunks, then ENOSPC (`tests/fs.sh` ×3 + `tests/pipe.sh` pass; gzip of a 634,442 B file round-trips) |
+| hero runs after the vm_page_claim_identity fix | 6 of 6 clean (before: 2 of 5 failed, one desktop crash, one claim stall during Doom's start) |
 | desktop tour in Chromium (record-mac.mjs) | 1411 frames presented in 36 s; video 42.8 s, 2.65 MB |
 | usleep / poll overshoot on XNU/wasm | +1–2 ms (1 → 1.95 ms, 10 → 12.0 ms, 30 → 32.2 ms) |
 | sqlite3 / lua / qjs / micropython (universal) | 2.91 / 0.79 / 2.33 / 1.44 MB |
@@ -292,6 +304,10 @@ The last kernel line before userland is `load_init_program: attempting to load /
 launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch hops and CoreMark all run past that prompt.
 
 ## Proof (demo/proof/)
+- **`hero.mp4` (30.0 s) and `hero-01..06-*.png`, `hero-console.txt`: the tight story in Chromium 156, real CDP mouse
+  and keys, with captions:** the boot log (ends `load_init_program: attempting to load /sbin/launchd`, then the
+  command the page sends) → the desktop → Calculator `12*3.5=` → Doom from the Dock, walking and firing → Life as an
+  Intel app → Activity Monitor (Doom Apple, Life **Intel**).
 - **`desktop.mp4` (42.8 s) and `desktop-01..12-*.png`: the new page in Chromium 156, from page load (boot log over the
   display) to the desktop. The tour:**
   - Life.app animating as an Intel app;
@@ -338,7 +354,8 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
   - The page sends US-keyboard characters, arrows, Enter, Backspace, Esc, Tab and Ctrl-letters.
 - The Terminal window is a minimal VT. It drops escape sequences, has no colours and no cursor addressing, and uses
   TERM=dumb, so full-screen programs (vi, top) do not render. zsh printed `bad format for autoloadable feature:
-  executable_path` once.
+  executable_path` once. It was not reproduced since, and `env` shows no stray `executable_path=` (dyld's apple[]
+  string), so it is unexplained.
 - Display:
   - kwfb has a fixed 1024×640 size and one display.
   - Every present makes the host copy and convert the whole frame (about 3 ms in JS) even when the rect was small.
@@ -349,8 +366,11 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
   app slows the whole single-CPU machine.
 - The scripted tours (`scene.py`, `record-mac.mjs`) drive fixed screen positions, and their timing drifts when the
   guest is busy.
-- Once (1 of 4 boots, early in the kwfb work) boot panicked with `vm_page_claim_identity: page … stuck (wired 1)`. It
-  was not seen again in about 30 later boots, but it is not understood.
+- `vm_page_claim_identity` (the wasm pmap claims the page behind each address 1:1):
+  - Early in the kwfb work, boot once panicked with `… stuck (wired 1)`. That has not been seen since.
+  - Before the latest fix, 1 hero run in 5 stalled while Doom started, on `page … busy (q_state 10 = active, wired 0, busy 0)`. The page was owned by an object whose try-lock kept failing.
+  - The fix relocates the page under the object lock when the claiming thread holds it already. The next 6 runs were clean, but the new path never logged in them, so the cause is not proven.
+  - Another run in those 5 had the desktop crash right after launching Calculator (`EXC_CORPSE_NOTIFY … pid 3`). It is not understood, and was not seen in the 7 runs since.
 - x86-64 only covers **static** Mach-O. There is no dyld, no `LC_MAIN` dynamic binary and no x86 commpage.
 - pisetta (lifted Linux ELFs):
   - Static, single-threaded programs only: there is no `clone`/futex, no signals (`rt_sigaction` is accepted, nothing
@@ -369,8 +389,13 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
   - argv/env and the pid seen by the program stay those of the first process.
   - x87 registers travel as doubles.
   - The two lifted builds must come from the same ELF; the snapshot names it and restore checks the name.
-  - A transfer through `gzip | base64` out of XNU once arrived corrupted. It was not reproduced in 6 later tries;
-    the page checks an md5 before resuming.
+  - A transfer through `gzip | base64` out of XNU once arrived corrupted. That was the kwramfs file cap (files stopped
+    at 512 KiB), not the pipe; fixed (see kwramfs below). The page still checks an md5 before resuming.
+- kwramfs: written files live in 64 KiB kernel chunks with a 4 MB total budget, then ENOSPC. A higher budget (6 MB)
+  let shells segfault at the edge, because the wasm kmem data range is only about 7.5 MB once the 51 MB initrd is mapped.
+- Doom: no sound or music (the lumps are stripped, and there is no audio device), episode 1 only, and a 640×400 window copied
+  whole every frame.
+- `arch -x86_64 zsh` once hit a bus error early on; 30 runs in a row since were clean (not reproduced, not explained).
 - TLV covers the static executable only (no dlopen'd images), and `__tlv_atexit` destructors don't run.
 - pthreads:
   - There are no scheduling policies (`pthread_attr_setschedpolicy` is accepted and ignored).
@@ -400,6 +425,9 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 | macapp (desktop, appkit, apps, fbtest) and the new page (`demo/web/index.html`, `mac.js`, `mac.css`) | MIT |
 | page styles adapted from unkernel's page (yhozen-unkernel/web, © 2026 Pooya Parsa) | MIT (`demo/web/vendor/unkernel-web-LICENSE-MIT`) |
 | LVGL v9.3 (compiled into the desktop and apps) | MIT |
+| Doom.app: doomgeneric (ozkl, commit e257a095) and `macapp/doom/doomgeneric_xnu.c` | GPL-2.0-or-later (licence shipped in the bundle) |
+| Freedoom 0.13.0 `freedoom1.wad` (episode 1, stripped by `macapp/doom/strip-wad.py`) | BSD-3-Clause (licence shipped in the bundle) |
+| Dock icons (`macapp/icons/make-icons.py`, drawn with PIL; Geist for the lettering) | MIT (Geist: OFL 1.1) |
 | Inter, JetBrains Mono (converted into `macapp/fonts/*.c`), Geist / Geist Mono (`demo/web/fonts`, with `Geist-OFL.txt`) | SIL OFL 1.1 |
 | LVGL's built-in Montserrat and FontAwesome symbol glyphs (fallback for symbols) | SIL OFL 1.1 (as shipped in LVGL) |
 | lv_font_conv (build tool) | MIT |

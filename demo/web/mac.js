@@ -25,12 +25,17 @@ let ready = false;
 term.onResize(() => { if (ready) send(`\x1b]kw;${term.rows};${term.cols}\x07`); });
 
 // the boot log, streamed over the display until the first frame
-const bootlog = $('#bootlog'), boot = $('#boot'); let logText = '', rawLog = '', live = false;
+const bootlog = $('#bootlog'), boot = $('#boot'); let logText = '', rawLog = '', live = false, sentCmd = '';
 const strip = (s) => s.replace(/\x1b\][^\x07]*\x07/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\x1b[()][A-Z0-9]/g, '').replace(/\r/g, '');
 function bootLine(text) {
   if (live) return;
   rawLog = (rawLog + text).slice(-24000);                 /* escapes can span chunks: strip the whole tail */
-  logText = strip(rawLog).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').split('\n').slice(-40).join('\n');
+  let t = strip(rawLog).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+  /* from the first prompt on, zsh's line editor redraws (PROMPT_SP padding, echo): show the command the page sent */
+  const p = t.indexOf('localhost# ');
+  if (p >= 0) t = t.slice(0, t.lastIndexOf('\n', p) + 1) + `localhost# ${sentCmd || ''}`;
+  const fit = Math.max(8, Math.floor((boot.clientHeight - 64) / (parseFloat(getComputedStyle(bootlog).lineHeight) || 16)));
+  logText = t.split('\n').slice(-fit).join('\n');
   bootlog.innerHTML = logText.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;'))
     .replace(/^(Darwin Kernel Version.*)$/m, '<span class="hl">$1</span>').replace(/^(kwfb: .*)$/m, '<span class="k">$1</span>')
     .replace(/^(load_init_program.*)$/m, '<span class="hl">$1</span>');
@@ -80,6 +85,7 @@ let desktopRunning = false;
 function launchDesktop(open = params.get('open') || 'about,life') {
   if (desktopRunning) { fb.focus(); return; }
   desktopRunning = true; status.textContent = 'starting the desktop…'; send(desktopCmd(open));
+  sentCmd = desktopCmd(open).trim(); bootLine('');
 }
 $('#d-desktop').onclick = () => launchDesktop();
 $('#d-console').onclick = () => showConsole(true);

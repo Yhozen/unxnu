@@ -468,3 +468,20 @@ bsd/dev/wasm/kern_machdep.c):
   - a JS UDIF + HFS+ reader, plus a from-scratch HFS+/UDIF writer whose images 7-Zip verified;
   - the sample Notes and Mandelbrot apps.
 - Back to polish, apps, bugs and the hero video.
+
+## 2026-12-02 17:22 -03 — hero video, boot-log polish, a claim_identity stall fixed (probably)
+- **Boot log polish:**
+  - It now fits under its header; the status line used to overlap the first log line.
+  - From the first `localhost# ` prompt on, it shows the exact command the page sends instead of zsh's line-editor redraw (PROMPT_SP `#` padding, the doubled `TTZ` echo).
+  - The kwramfs boot line printed `(<ptr> KiB)`. Kernel VA = PA here, so doprnt hides small numbers as pointers; it now prints `(49.0 MB)`.
+- **Hero runs:** two of five failed.
+  - One: the desktop crashed right after launching Calculator (`EXC_CORPSE_NOTIFY … pid 3`).
+  - The other stalled while Doom started, on `vm_page_claim_identity: page … busy (q_state 10, wired 0, busy 0)`. That is an active, unbusy page, so the only way the loop can fail is the object try-lock.
+  - Fix (xnu-src c473d0d): if the page's object lock is held by this thread (`Lock.lck_rw_owner == ctid`), relocate under it instead of spinning on a try-lock that can't succeed.
+  - The next 6 runs were all clean (707–766 frames each), but the new path did not log in them, so it's a likely cause, not a proven one. The desktop crash wasn't seen again in 7 runs.
+- **proof/hero.mp4:**
+  - 30.0 s, 5.16 MB, 1440×900, 30 fps; 733 page frames.
+  - Darwin prompt at 0.41 s, desktop first frame at 1.78 s.
+  - The story: boot log → desktop → Calculator → Doom (walk, turn, fire) → Life (Intel) → Activity Monitor.
+  - Also hero-01..06 PNGs and hero-console.txt.
+- README: Doom, icons, animations, hero proof and numbers, kwramfs, claim_identity notes, licences (doomgeneric GPL-2.0, Freedoom BSD-3, icons MIT).

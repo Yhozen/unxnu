@@ -1,0 +1,127 @@
+[wasm_init]
+[cpu_data_init]
+[PE_init_platform]
+[thread_bootstrap]
+[cpu_bootstrap]
+[rtclock_early_init]
+[kernel_startup_bootstrap]
+[timer_call_init]
+[cpu_init]
+[processor_bootstrap]
+[wasm_memory_init]
+[wasm_lock_timeouts]
+[kernel_startup_initialize_upto]
+[PE_create_console]
+[PE_init_printf]
+wasm: 256 MiB of memory, kernel image 3004 KiB
+[PE_init_platform]
+[cpu_timebase_init]
+[PE_init_cpu]
+Darwin Kernel Version 25.4.0: Wed Dec 02 16:28:58 UTC 2026; unkernel:xnu-12377.1
+21.6~1/RELEASE_WASM
+pmap_startup() init/release time: 3620 microsec
+vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
+VM bootstrap: 73 maps, 128 entries and 16 nodes available
+Maximum number of VM swap files: 100
+vm: "vm_compressor_mode" is 4
+VM bootstrap done: 71 maps, 109 entries and 12 nodes left
+standard timeslicing quantum is <ptr> us
+standard background quantum is 2500 us
+Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
+Long logs support configured: size: <ptr>
+Firehose configured: 16 chunks, 8 io pages
+OSLog stream configured: stream: <ptr> bytes, cache: 2112 bytes
+[trap_telemetry] trap_telemetry_init
+mig_table_max_displ = 90 mach_kobj_count = 384
+Can't read booter memory map.
+vm: creating swapout thread
+vm: creating swapfile creation thread
+vm: creating swapfile GC thread
+lockdown_mode: error getting state from nvram
+lockdown_mode: lockdown mode in nvram is off
+trust cache: no image4/AMFI interface, trust caches disabled
+unable to find chosen/memory-map in the device tree: -1
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+        The Regents of the University of California. All rights reserved.
+
+MAC Framework successfully initialized
+using 1310 buffer headers and 1310 cluster IO buffer headers
+IOResources: not registry member at registerService()
+ktriage_register_subsystem_strings: set subsystem 8 strings
+mbinit: done [64 MB total pool size, (42/21) split]
+New aio workqueue implementation selected
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at le
+ast once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once
+. Proceeding.
+waitForSystemMapper
+Backtrace 0x0 0x0 0x0 0x0 0x0 0x0 0x0
+         can't perform kext scan: no kext summaryIOResources: not registry membe
+r at registerService()
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled a
+t least once. Proceeding.
+ifnet_attach: Waiting for all kernel threads created for interface gif0 to get s
+cheduled at least once.
+ifnet_attach: All kernel threads created for interface gif0 have been scheduled 
+at least once. Proceeding.
+skip attaching fsw to lo0 using legacy TX model
+ifnet_attach: Waiting for all kernel threads created for interface stf0 to get s
+cheduled at least once.
+ifnet_attach: All kernel threads created for interface stf0 have been scheduled 
+at least once. Proceeding.
+kwramfs: 238 files from the initrd (49.0 MB)
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+kwfb: /dev/fb0, 1024x640 XRGB8888 
+vm: initializing swap
+vm: starting swapout thread
+vm: starting swapfile creation thread
+vm: starting swapfile GC thread
+VM Swap Subsystem is ON
+load_init_program: attempting to load /sbin/launchd
+localhost# TZ='<-03>3' desktop --open about &!
+localhost# desktop: 1024x640, first frame in 899 ms
+desktop: launched /Applications/Calculator.app/Contents/MacOS/Calculator (pid 4)
+desktop: launched /Applications/Doom.app/Contents/MacOS/Doom (pid 5)
+                           Doom Generic 0.1
+Z_Init: Init zone memory allocation daemon. 
+zone memory: 0x1002cb050, 600000 allocated for zone
+Using . for configuration and saves
+V_Init: allocate screens.
+M_LoadDefaults: Load system defaults.
+saving config in .default.cfg
+W_Init: Init WADfiles.
+ adding /Applications/Doom.app/Contents/Resources/freedoom1.wad
+Using ./.savegame/ for savegames
+===========================================================================
+                           Freedoom: Phase 1
+===========================================================================
+ Doom Generic is free software, covered by the GNU General Public
+ License.  There is NO warranty; not even for MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. You are welcome to change and distribute
+ copies under certain conditions. See the source for more information.
+===========================================================================
+ WARNING: You are playing using one of the Freedoom IWAD
+ files, which might not work in this port. See this page
+ for more information on how to play using Freedoom:
+   http://www.chocolate-doom.org/wiki/index.php/Freedoom
+===========================================================================
+I_Init: Setting up machine state.
+M_Init: Init miscellaneous info.
+R_Init: Init DOOM refresh daemon - .......................................
+P_Init: Init Playloop state.
+S_Init: Setting up sound.
+D_CheckNetGame: Checking network game status.
+startskill 2  deathmatch: 0  startmap: 1  startepisode: 1
+player 1 of 1 (1 nodes)
+Emulating the behavior of the 'Doom 1.9' executable.
+HU_Init: Setting up heads up display.
+ST_Init: Init status bar.
+I_InitGraphics: framebuffer: x_res: 640, y_res: 400, x_virtual: 640, y_virtual: 
+400, bpp: 32
+I_InitGraphics: framebuffer: RGBA: 8888, red_off: 16, green_off: 8, blue_off: 0,
+ transp_off: 24
+I_InitGraphics: DOOM screen size: w x h: 320 x 200
+I_InitGraphics: Auto-scaling factor: 2
+desktop: launched /Applications/Life.app/Contents/MacOS/Life (pid 6)
