@@ -8,7 +8,9 @@
 //   m.input(bytes); await m.boot();
 
 export class Machine {
-  constructor({ kernel, initrd = null, memMB = 256, bootargs = '', write, exit, seed, log }) {
+  constructor({ kernel, initrd = null, memMB = 256, bootargs = '', write, exit, seed, log, jit = true }) {
+    this.jitWanted = jit;
+    this.jitStats = { compiles: 0, frees: 0, failures: 0, bytes: 0, ms: 0, errors: [] };
     this.kernelBytes = kernel;
     this.initrd = initrd;
     this.memMB = memMB;
@@ -164,7 +166,7 @@ export class Machine {
         if (prevDead) return new Promise(() => {});
         return await p;
       }),
-      kw_host_jit_caps: () => 0, kw_host_jit_compile: () => -1, kw_host_jit_free: () => {},
+      ...jitHost(m, memory, () => table),
     };
 
     const imports = { env: { memory }, wasi_snapshot_preview1: wasi, unkernel };
@@ -174,7 +176,9 @@ export class Machine {
       imports[imp.module] ??= {};
       if (!(imp.name in imports[imp.module])) imports[imp.module][imp.name] = () => 52;
     }
+    let table = null;
     const inst = await WebAssembly.instantiate(mod, imports);
+    table = inst.exports.__indirect_function_table || null;
     const rff = WebAssembly.promising(inst.exports.ret_from_fork);
     const fail = (e) => {
       if (e instanceof ExitTrap || m.exited) return;
@@ -201,4 +205,60 @@ const tick = typeof setImmediate === 'function' ? setImmediate : (() => {
 function now() {
   if (typeof process !== 'undefined' && process.hrtime) return process.hrtime.bigint();
   return BigInt(Math.round(performance.now() * 1e6));
+}
+
+/*
+ * kwemu's optional JIT tier (yhozen/unkernel src/emu/jitcore.zig): hot blocks
+ * arrive as small wasm modules exporting f(x, cpu, irqp, jl) -> i64 (all i64),
+ * importing env.memory; the host compiles them and puts f into table slot
+ * `slot`.  The XNU module was run through binaryen's --fpcast-emu, so every
+ * call_indirect uses one signature (20 x i64) -> i64: each f is installed
+ * behind a one-function adapter of that type.  Needs the kernel linked with
+ * --export-table.  Copyright 2026 Gabriel Perez, BSD-2-Clause.
+ */
+const ADAPTER = (() => {
+  const i64 = 0x7e, t4 = [0x60, 4, i64, i64, i64, i64, 1, i64], t20 = [0x60, 20, ...Array(20).fill(i64), 1, i64];
+  const sec = (id, body) => [id, body.length, ...body];
+  const str = (x) => [x.length, ...[...x].map((c) => c.charCodeAt(0))];
+  const body = [0, 0x20, 0, 0x20, 1, 0x20, 2, 0x20, 3, 0x10, 0, 0x0b];
+  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0,
+    ...sec(1, [2, ...t4, ...t20]),
+    ...sec(2, [1, ...str('e'), ...str('f'), 0, 0]),
+    ...sec(3, [1, 1]),
+    ...sec(7, [1, ...str('g'), 0, 1]),
+    ...sec(10, [1, body.length, ...body])]);
+})();
+let adapterModule = null;
+
+function jitHost(m, memory, getTable) {
+  const saved = new Map();
+  const st = m.jitStats;
+  return {
+    kw_host_jit_caps: () => (m.jitWanted && getTable() ? 1 | 32 : 0),   // available + SIMD; no env.table
+    kw_host_jit_compile(ptr, len, slot, flags) {
+      const t0 = now();
+      const table = getTable();
+      try {
+        adapterModule ??= new WebAssembly.Module(ADAPTER);
+        const bytes = new Uint8Array(memory.buffer, Number(ptr), Number(len)).slice();
+        const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory, table } });
+        const f = inst.exports.f;
+        if (flags & 1) f(0n, 0n, 0n, 0n);          // have the engine compile it now
+        const g = new WebAssembly.Instance(adapterModule, { e: { f } }).exports.g;
+        const i = BigInt(slot);
+        if (!saved.has(slot)) saved.set(slot, table.get(i));
+        table.set(i, g);
+        st.compiles++; st.bytes += Number(len);
+        return 0;
+      } catch (e) {
+        st.failures++;
+        if (st.errors.length < 10) { st.errors.push(e.message); m.log(`jit: compile failed: ${e.message}`); }
+        return -1;
+      } finally { st.ms += Number(now() - t0) / 1e6; }
+    },
+    kw_host_jit_free(slot) {
+      const table = getTable();
+      if (saved.has(slot)) { table.set(BigInt(slot), saved.get(slot)); saved.delete(slot); st.frees++; }
+    },
+  };
 }

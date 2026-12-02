@@ -150,3 +150,12 @@ bsd/dev/wasm/kern_machdep.c):
   load_init_program 2.03 s, **zsh prompt 2.15 s** after worker start; x86hello ran in the tab (proof/smoke-*.png).
 - `tour` script (x86guest/root/usr/bin/tour) strings everything together; headless run 11.5 s. Mixed pipeline hash
   `x86 seq | arm64 grep | x86 sha256sum` = host's `7942fc39…` for 1..100000 (now 1..20000 for speed).
+
+## 12:37 — kwemu's JIT tier switched on under XNU (host side in core.mjs)
+- LakoMoor's core.mjs stubs the JIT imports (caps 0). Yhozen's libkwemu.a already has the tier (jitcore.zig, a64/jit,
+  x64/jit). Two obstacles: the kernel did not export its function table (now `--export-table` in kbuild.py), and
+  binaryen `--fpcast-emu` rewrote every call_indirect to (20 × i64) → i64 while JIT'd blocks are (4 × i64) → i64.
+  Fix: a 60-byte hand-assembled adapter module per block (imports f, exports g with the fpcast type) installed in the slot.
+  Caps = available | SIMD, no env.table (the table's entries are fpcast thunks, so ops calling helpers stay interpreted).
+- First result (short runs, not valid CoreMark): arm64 **1984 it/s** (was ~940, 2.1×), x86-64 212 it/s (was ~169, 1.26×);
+  93 compiles, 469 KiB of wasm, 61 ms compiling, 0 failures. Valid ≥10 s runs in progress → logs-coremark-jit.txt.

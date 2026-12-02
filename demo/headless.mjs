@@ -6,13 +6,13 @@
 import fs from 'node:fs';
 import { Machine } from './host/core.mjs';
 const a = process.argv.slice(2);
-let kernel = 'kernel/xnu.wasm', initrd = 'kernel/rootfs.cpio', memMB = 256, cmds = [], prompt = /localhost# /, timeout = 300, boot = '', raw = false;
+let kernel = 'kernel/xnu.wasm', initrd = 'kernel/rootfs.cpio', memMB = 256, cmds = [], prompt = /localhost# /, timeout = 300, boot = '', raw = false, jit = true;
 for (let i = 0; i < a.length; i++) {
   const x = a[i];
   if (x === '-k') kernel = a[++i]; else if (x === '-i') initrd = a[++i];
   else if (x === '-m') memMB = +a[++i]; else if (x === '-c') cmds.push(a[++i]);
   else if (x === '--prompt') prompt = new RegExp(a[++i]); else if (x === '--timeout') timeout = +a[++i];
-  else if (x === '--boot') boot = a[++i]; else if (x === '--raw') raw = true;
+  else if (x === '--boot') boot = a[++i]; else if (x === '--raw') raw = true; else if (x === '--nojit') jit = false;
 }
 const t0 = performance.now();
 const ts = () => ((performance.now() - t0) / 1000).toFixed(2).padStart(7);
@@ -26,7 +26,7 @@ const out = (s) => {
 };
 let waiter = null;
 const m = new Machine({
-  kernel: fs.readFileSync(kernel), initrd: new Uint8Array(fs.readFileSync(initrd)), memMB, bootargs: boot,
+  kernel: fs.readFileSync(kernel), initrd: new Uint8Array(fs.readFileSync(initrd)), memMB, bootargs: boot, jit,
   write: (fd, b) => { const s = new TextDecoder().decode(b); buf += s; out(s); if (waiter) waiter(); },
   exit: (c) => { out('\n'); console.log(`[${ts()}] [machine exit ${c}]`); process.exit(c); },
   log: (s) => console.log(`[${ts()}] [host] ${s}`),
@@ -46,5 +46,7 @@ m.boot().catch((e) => { console.error(e); process.exit(1); });
     await waitPrompt();
     console.log(`[${ts()}] [done in ${((performance.now() - s) / 1000).toFixed(2)}s: ${c}]`);
   }
-  out('\n'); clearTimeout(timer); process.exit(0);
+  out('\n'); clearTimeout(timer);
+  const j = m.jitStats; console.log(`[${ts()}] [jit ${jit ? 'on' : 'off'}: ${j.compiles} compiles, ${(j.bytes / 1024).toFixed(0)} KiB, ${j.ms.toFixed(0)} ms compiling, ${j.frees} frees, ${j.failures} failures${j.errors.length ? ': ' + j.errors[0] : ''}]`);
+  process.exit(0);
 })();
