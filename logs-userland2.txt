@@ -1,0 +1,6 @@
+guest-ports: libc
+guest-ports: builtins
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0100  7271  100  7271    0     0   4102      0  0:00:01  0:00:01 --:--:--  4100
+Unexpected SHA-256 for https://invisible-mirror.net/archives/ncurses/ncurses-6.5.tar.gz

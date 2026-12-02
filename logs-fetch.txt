@@ -1,0 +1,65 @@
+Fetching XNU xnu-12377.121.6
+Note: switching to 'ac9718fb1af618d5ce8678d0dc6e8a58f252216f'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+.git/rebase-apply/patch:2032: new blank line at EOF.
++
+.git/rebase-apply/patch:15850: new blank line at EOF.
++
+warning: 2 lines add whitespace errors.
+Fetching kwemu at 07f198bd1febbd7f93908009e64d20a8801117c0
+Fetching libpthread libpthread-539
+Note: switching to '42d026df5b07825070f60134b980a1ec2552dfee'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Fetching musl v1.2.5
+Note: switching to '0784374d561435f7c787a555aeab8ede699ed298'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+.git/rebase-apply/patch:3489: new blank line at EOF.
++
+warning: 1 line adds whitespace errors.
+sources ready
+FETCH_EXIT=0

@@ -1,0 +1,3 @@
+config: 133 options, 10 pseudo-devices, 945 sources
+gen: done
+compile: 944 ok, 1 failed (logs/compile.log)

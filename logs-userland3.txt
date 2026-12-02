@@ -1,0 +1,42 @@
+guest-ports: libc
+guest-ports: builtins
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100 3602k  100 3602k    0     0  2989k      0  0:00:01  0:00:01 --:--:-- 2991k
+ncurses-host: configure
+ncurses-host: make
+ncurses-host: install
+ncurses: configure
+ncurses: fallback
+ncurses: make
+ncurses: install
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  1 3254k    1 65239    0     0  37684      0  0:01:28  0:00:01  0:01:27 37666 15 3254k   15  511k    0     0   183k      0  0:00:17  0:00:02  0:00:15  183k 49 3254k   49 1599k    0     0   430k      0  0:00:07  0:00:03  0:00:04  430k100 3254k  100 3254k    0     0   734k      0  0:00:04  0:00:04 --:--:--  734k
+zsh: configure
+zsh: make
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  3 10.6M    3  343k    0     0   290k      0  0:00:37  0:00:01  0:00:36  290k100 10.6M  100 10.6M    0     0  6037k      0  0:00:01  0:00:01 --:--:-- 6037k
+bash: configure
+bash: make
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  6 2466k    6  148k    0     0  74873      0  0:00:33  0:00:02  0:00:31 74908100 2466k  100 2466k    0     0   860k      0  0:00:02  0:00:02 --:--:--  861k
+tar (child): lbzip2: Cannot exec: No such file or directory
+tar (child): Error is not recoverable: exiting now
+tar: Child returned status 2
+tar: Error is not recoverable: exiting now
+Traceback (most recent call last):
+  File "/workspace/xnu-unkernel/xu/scripts/build-userland.py", line 200, in <module>
+    main()
+    ~~~~^^
+  File "/workspace/xnu-unkernel/xu/scripts/build-userland.py", line 185, in main
+    busybox = unpack("busybox", OUT / "busybox")
+  File "/workspace/xnu-unkernel/xu/scripts/build-userland.py", line 72, in unpack
+    subprocess.run(["tar", "-xf", archive, "-C", tmp], check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 577, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['tar', '-xf', PosixPath('/workspace/xnu-unkernel/xu/build/ports/src/busybox-1.36.1.tar.bz2'), '-C', '/workspace/xnu-unkernel/xu/build/guest-ports/tmp_o5wsqf9']' returned non-zero exit status 2.

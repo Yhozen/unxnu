@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Rebuild kernel (with Gabriel's x86 kwemu), the x86 guests and the rootfs; copy into demo/kernel.
+set -eu
+W=/workspace/xnu-unkernel
+cd $W/xu && . ./env.sh
+KWEMU=${KWEMU:-$W/yhozen-unkernel/zig-out/lib/libkwemu.a}
+[ "${SKIP_KERNEL:-}" ] || { KWEMU=$KWEMU python3 scripts/kbuild.py > $W/logs-kbuild-last.txt 2>&1 || { grep -B2 -A8 error: build/kernel/logs/compile.log | head -40; tail -5 $W/logs-kbuild-last.txt; exit 1; }; }
+$W/x86guest/build.sh ${GUESTS:-}
+$W/x86guest/libc-tests/build.sh ${LIBC_TESTS:-hello-musl sigtest}
+$W/x86guest/universal/build.sh >/dev/null
+python3 scripts/rootfs.py --extra $W/x86guest/root ${EXTRA:+--extra $EXTRA} --output $W/demo/kernel/rootfs-x86.cpio >/dev/null
+cp build/kernel/xnu.wasm $W/demo/kernel/xnu-x86.wasm
+ls -la $W/demo/kernel/xnu-x86.wasm $W/demo/kernel/rootfs-x86.cpio

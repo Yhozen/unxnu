@@ -1,0 +1,20 @@
+guest-ports: libc
+guest-ports: builtins
+ncurses: configure
+ncurses: fallback
+ncurses: make
+ncurses: install
+zsh: configure
+zsh: make
+bash: configure
+bash: make
+busybox-1.36.1: patch
+busybox: make
+busybox: applets
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0
+100 95400    0 95400    0     0  53780      0 --:--:--  0:00:01 --:--:-- 53780
+neofetch-7.1.0: patch
+guest-ports: rootfs
+/workspace/xnu-unkernel/xu/build/rootfs.cpio

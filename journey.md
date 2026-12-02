@@ -1,0 +1,152 @@
+# XNU on unkernel — journey
+
+All times America/Santiago (UTC-3).
+
+## 2026-12-02 11:32 — start
+- Box: x86_64, 8 cores, 15 GiB RAM, 45 GB free, node v24.22.1, sudo ok, no zig, no nix, no unkernel build on the box.
+- Cloned AFK-surf/xnulinux (HEAD 6065357, 2026-12-02).
+
+## 11:40 — what xnulinux actually is
+- NOT a userspace process and not UML. It is XNU (xnu-12377.121.6, built from source with a new `LINUX64`
+  machine layer) loaded as a kernel module `xnu.ko` into a stock arm64 Linux kernel. Hosted XNU runs at EL1
+  on real arm64 CPUs, drives the MMU itself (own pmap over a CMA carve-out), Linux forwards faults/exceptions
+  via `fki.ko`. Needs arm64 host with PAC, 4K pages, 16 GB RAM.
+- Licenses: fki-ko/linux/scripts/tools/docs GPL-2.0-only; xnu-ko, xnu-patches, kexts APSL-2.0; some kexts
+  BSD-2-Clause-Patent.
+- Consequence for unkernel: unkernel's Linux is compiled to wasm (arch/wasm) and kwemu only emulates arm64
+  EL0 userspace. There is no EL1, no MMU, no arm64 kernel code path. `insmod xnu.ko` cannot work there:
+  xnu.ko is arm64 kernel machine code expecting EL1 and system registers. So xnulinux is not a literal
+  shortcut on unkernel.
+- What *is* reusable from xnulinux: (1) the Linux-hosted XNU build recipe (Droid-VM toolchain: XNU builds
+  on Linux without a Mac), (2) the **free-kc** path: a fully open-source userland — PureDarwin arm64
+  (its own dyld, libSystem, launchd, zsh, toybox, built from Apple OSS by Nix) on an HFS+ disk built on
+  Linux (`scripts/mk-puredarwin-disk.sh`), (3) the knowledge of what PureDarwin needs from the kernel.
+- tsirysndr/unkernel already ports XNU xnu-11417.140.69 to wasm64 (`ARM64^WASM`, osfmk/wasm), userspace on
+  kwemu, boots to launchd/zsh — but only on a Mac and only with the host Mac's own (closed) userland.
+  That is exactly the gap: Linux-hosted build + open userland.
+
+## 11:45 — the three existing XNU-on-unkernel efforts (read their code)
+- **tsirysndr/unkernel** (`kernel/xnu.sh`, 24 XNU patches, `.agents/xnu.md`): xnu-11417.140.69 as wasm64, boots
+  macOS's *own* closed userland (dyld, shared cache, launchd, zsh) + closed kexts from the Mac's kernelcache via a
+  kext bridge. Builds only on a Mac (Xcode clang for MIG, hdiutil, host userland). Out of bounds for us
+  (closed userland), but its docs are the best map of what XNU needs on wasm.
+- **0xJacky/unxnu** Track A is *not* XNU: a clean-room "XNU personality" kernel in src/ plus PAC/Sv48 patches to
+  kwemu. Track B is xnulinux on krunkit. Nothing to reuse for a real-XNU boot.
+- **LakoMoor/xnu-unkernel** (created today; v0.1.1 at 07:01): real XNU xnu-12377.121.6 → one wasm64 module,
+  built on Linux with LLVM 23 + MIG from bootstrap_cmds, userland = musl-for-Darwin static arm64 Mach-O
+  (zsh, bash, busybox, neofetch), Node + browser host. BSD-2-Clause scripts, APSL-2.0 XNU patches.
+  This is the cleanest base: real XNU, Linux build, fully open userland, MIT/BSD-compatible host.
+
+## 11:50 — decision
+Base = LakoMoor's XNU/wasm port (same XNU major as xnulinux: 12377.121.6). Reasons: it is the only one that
+(a) is real XNU, (b) builds on this Linux box, (c) has a redistributable userland. xnulinux cannot be literally
+reused (EL1 kernel module); tsiry needs a Mac + closed userland.
+"Remarkable" target on top: **run x86-64 Mach-O programs on that XNU, using Gabriel's x86 front end for kwemu
+(Yhozen/unkernel x64-memory-operands = x86-exp + #113 + #114)**, i.e. a Rosetta-like path inside the tab,
+with arm64 and x86-64 Darwin processes side by side under one XNU. Fallbacks: (1) side-by-side Linux + Darwin
+tab; (2) boot snapshot/teleport; (3) plain browser boot.
+
+## 11:42–11:50 — reproduced LakoMoor from source on this box
+- Needed: zig 0.16.0 (downloaded to tools-host/), LLVM 23 from apt.llvm.org (wasi-sdk's clang is wasm-only so
+  it can't build the Mach-O userland), gawk (mawk keeps `\(` in makesyscalls' output → init_sysent.c fails),
+  bzip2, `CC="gcc -D__LITTLE_ENDIAN__=1"` for migcom on x86_64 (upstream only tried aarch64/clang),
+  ncurses mirror swapped to ftp.gnu.org (invisible-mirror served an HTML page; same sha256 from GNU).
+- Timings: kwemu `zig build` 66 s, migcom 2 s, kernel (945 sources, 8 jobs) **42 s**, userland 2 min.
+  xnu.wasm 10.56 MB, rootfs.cpio 4.38 MB.
+- Headless boot (`demo/headless.mjs`): `Darwin Kernel Version 25.4.0 ... xnu-12377.121.6~1/RELEASE_WASM` at
+  0.06 s, `load_init_program: attempting to load /sbin/launchd` at 0.19 s, zsh prompt at **0.24 s**
+  (interpreter, no JIT; tiny initrd).
+
+## 11:51 — XNU on Gabriel's kwemu
+- Built kwemu from Yhozen/unkernel `x64-memory-operands` (x86-exp + #113 scalar SSE float + #114 memory-operand
+  ALU) with `zig build -Dkwemu-jit=true` (35 s; libkwemu.a 1.73 MB vs 0.68 MB arm64-only).
+- XNU's osfmk/wasm only needed the new kw_emu.h (ABI 4 → 6 is additive for arm64). Rebuilt, boots the same,
+  zsh + neofetch OK. Commit `b4667a3`.
+
+## 11:55–12:05 — x86-64 Mach-O on XNU (the Rosetta-in-a-tab part)
+Design (osfmk/wasm/trap.c, status.c, context.c, thread.h; bsd/kern/mach_loader.c, kern_sysctl.c,
+bsd/dev/wasm/kern_machdep.c):
+- Loader accepts CPU_TYPE_X86_64 MH_EXECUTE; ml_grade_binary grades it 1 (below arm64 slices).
+- LC_UNIXTHREAD flavor 4 (x86_THREAD_STATE64) collides with ARM_DEBUG_STATE on this kernel → renamed to a
+  private 0x7804 for x86_64 images before thread_userstack/thread_entrypoint/thread_setstatus see it.
+- thread_setstatus(0x7804) marks the thread x86 and fills `struct kw_x64_regs` (Linux start_thread's
+  values: cs 0x33, ss 0x2b, rflags 0x202, mxcsr 0x1f80, fcw 0x37f, xcr0 7 when AVX).
+- wasm_user_loop: an x86 thread runs `kw_x64_run()` on the same kw_cpu/page tables. rip/rsp mirror the
+  arm64 saved pc/sp, so exec, fork, exceptions in MI code keep working.
+- Syscalls: rax=class<<24|nr; class 2 → x16=nr, class 1 → x16=-nr, args rdi rsi rdx r10 r8 r9 (+7th/8th
+  from the user stack, needed for mach_msg2_trap) → the *same* arm64 unix_syscall/mach_syscall. The result
+  (x0,x1,carry) is copied back to rax/rdx/CF the next time the loop runs the thread — wherever the syscall
+  returned from (continuations, fork child). ERESTART: arm64 backs up 4 bytes, x86 `syscall` is 2.
+  MDEP 3 (thread_fast_set_cthread_self64) sets gs/fs base.
+- fork copies the x86 regs; exec (thread_state_initialize) resets to arm64 unless the new image is x86.
+- First x86 guest: `x86guest/x86hello.c`, freestanding (no libc, no SDK): clang-23 --target=x86_64-apple-macos11
+  + ld64.lld, then `macho-static-x64.py` (LC_MAIN → LC_UNIXTHREAD x86_THREAD_STATE64). 16.6 KB.
+- **Result (12:04, headless, captured):** from zsh, `/usr/bin/x86hello /bin/uname -a` prints cpuid
+  `GenuineIntel` / `unkernel x86-64-v3 CPU`, Darwin sysctls, `sysctl.proc_cputype: 0x1000007 (CPU_TYPE_X86_64)`,
+  `mach_task_self`/`pid_for_task`, a Mach message round trip through a new port (mach_msg2, kr=0),
+  `host_info(HOST_BASIC_INFO)` as a MIG call to the host port (kr=0, max_cpus=1, 256 MiB, host cpu_type
+  arm64), SSE4.2 crc32c = 0xe3069283 (correct), then fork + execve of the arm64 `/bin/uname -a` from x86 code
+  and wait4 → status 0.
+- Dead end on the way: legacy `mach_msg_trap` (31) → EXC_GUARD INVALID_OPTIONS (xnu-12377 only allows
+  mach_msg2_trap for new binaries); also mach_msg2 receives into the *send* buffer (one buffer, as mach_msg).
+
+## 12:08 — musl ported to x86_64-darwin; a real libc program runs as x86-64 Mach-O
+- New arch layer `xu/tools/musl/arch/darwin-x86_64` (syscall_arch.h: `syscall` with rax=0x2000000|n, CF→-errno, rdx second result;
+  Mach traps class 1; crt_arch.h `_start`; pthread_arch.h `%fs:0`; x86_64 bits for float/fenv/setjmp) and
+  `src/*/darwin-x86_64` asm (setjmp/longjmp/sigsetjmp/fenv converted from musl's x86_64 ELF asm, `__set_thread_area`
+  = machine-dependent call 3, `___bzero`). The arm64 darwin C files are shared unchanged.
+- `ulibc.py` takes `XNU_ARCH=x86_64` → `build/userland-x86_64/sysroot` (1258 sources, 0 failures, ~6 s). `xnu-cc-x86_64`
+  symlink; `macho-static.py` writes x86_THREAD_STATE64 for x86 binaries. compiler-rt builtins via zig `x86_64-macos.11.0`.
+- `hello-musl` (70 KB): uname, getenv, 1 MiB malloc, printf of double and **80-bit long double** (x87 through kwemu),
+  setjmp/longjmp, file write+read in /tmp, strerror, fork+waitpid — all correct first try (log: logs-hello-musl.txt).
+- Not yet: `__thread` (Mach-O TLV needs `__tlv_bootstrap`; the arm64 port lacks it too). `time: 0` — check whether
+  arm64 `date` also says 1970 (headless runner has no RTC?).
+
+## 12:18 — busybox as x86-64; signals for x86 threads; a latent musl-port bug found
+- busybox 1.36.1 (LakoMoor's config, SHA-NI asm off) built with `xnu-cc-x86_64`: 636 KB x86-64 Mach-O, ~10 s build.
+  `ls -la`, `sha256sum` (correct digest of "hello\n"), `seq|awk` pipelines all run under kwemu's x86 front end.
+- Kernel: `sendsig`/`sigreturn` for x86 threads (commit "wasm: signals for x86_64 threads"). Instead of a second frame
+  format, the x86 state is packed into the arm64 frame's slots (x0-x15 = GPRs, x16 = rflags, v0-31 = ymm0-15 low/high,
+  fpsr = mxcsr) and the trampoline call is moved to rdi..r9 with a fake return slot. Pending syscall results are applied
+  first so EINTR lands correctly.
+- `sigtest`: handler + FP preserved, pause()→EINTR via alarm, siglongjmp out of SIGINT handler with mask restored,
+  SIGCHLD with SA_SIGINFO (si_pid right), default SIGTERM kill — all pass.
+- Dead end → bug: step 4 crashed (SIGSEGV, `cmpl $4,(%r12)` with r12=0). Traced with a new `wasm_trace_x86sig` boot-arg:
+  registers survived the signal exactly; the culprit was `__sigsetjmp_tail` storing a whole 128-byte `sigset_t` into
+  `__ss`, overwriting the callee-saved register `sigsetjmp.s` parks at `__ss+8`. The same bug exists in the arm64 port
+  (x19). Fixed in `src/signal/darwin/sigsetjmp_tail.c` (only the first word).
+
+## 12:23 — CoreMark arm64 vs x86-64 on the same XNU (valid ≥10 s runs); clock + uname touches
+- CoreMark (eembc/coremark, Apache-2.0, cloned read-only) built twice from the same source with clang 23 -O2:
+  `coremark-arm64` (xnu-cc) and `coremark-x86_64` (xnu-cc-x86_64). Both print "Correct operation validated".
+  - arm64 (kwemu arm64 front end): **941.7 iter/s** (10000 iter, 10.62 s)
+  - x86-64 (kwemu x86 front end, Gabriel's x64-memory-operands branch): **168.7 iter/s** (2500 iter, 14.82 s)
+  - ratio 5.6×; identical CRCs (seedcrc 0xe9f5, crclist 0xe714, crcmatrix 0x1fd7, crcstate 0x8e3a). Log: logs-coremark-valid.txt
+  - Node 24 in headless runner, no host JIT callbacks (core.mjs stubs kw_host_jit_caps).
+- `hw.machine` returns `x86_64` to x86_64 processes (kern_mib.c, as Rosetta does) — `busybox-x86_64 uname -m` → x86_64,
+  arm64 `uname -m` → wasm.
+- `date` said 1970: clock_initialize_calendar() runs before any platform expert; PEGetUTCTimeOfDay now reads WASI realtime
+  on wasm (IOPlatformExpert.cpp). Rebuilding (interrupted once at 12:21, rerun 12:23).
+
+## 12:27 — universal binaries and `arch -x86_64`
+- `date` now correct (PEGetUTCTimeOfDay → WASI realtime; verified `Wed Dec  2 15:24:20 UTC 2026` = host).
+- `x86guest/universal/`: `uhello` and `arch` are **fat Mach-Os** (llvm-lipo of an arm64 and an x86_64 slice, same source).
+  XNU's own fat loader picks arm64 by default (ml_grade_binary); `arch -x86_64 uhello` runs the x86 slice through
+  posix_spawn(2)'s psa_binprefs with POSIX_SPAWN_SETEXEC, exactly how macOS's arch(1) works.
+  - `arch; arch -x86_64 arch; arch -x86_64 arch -arm64 arch` → `arm64 / x86_64 / arm64` (the middle one is an x86 process
+    calling posix_spawn to become arm64 again).
+  - Dead end: first attempt returned silently — `binary_match()` compares subtypes; x86_64_ALL is 3, so psa_subcpuprefs
+    must be CPU_SUBTYPE_ANY (-1), as libc's posix_spawnattr_setbinpref_np does.
+  - Gotcha: overlaying /bin/arch over busybox's applet *symlink* wrote through it and replaced busybox. rootfs.py now
+    unlinks symlinks before overlay.
+  - Known oddity: a SETEXEC spawn rejected for the CPU pref returns 0 instead of EBADARCH here; arch reports
+    "Bad CPU type in executable" in that case.
+
+## 12:29 — the browser page boots XNU in headless Chromium 156
+- `demo/web/` (index.html, app.js, worker.mjs, core.mjs from LakoMoor, xterm 5.5 vendored) + `demo/serve.mjs` (static
+  server, 127.0.0.1:8642, serves demo/kernel/*.wasm|cpio). Side panel: boot timeline measured in the worker, sizes,
+  one-click demos; `?tour` / `?cmd=` auto-run for recording.
+- `demo/tools/record.mjs` (puppeteer-core → /opt/ungoogled-chromium): first smoke run: fetched 1.10 s, banner 1.29 s,
+  load_init_program 2.03 s, **zsh prompt 2.15 s** after worker start; x86hello ran in the tab (proof/smoke-*.png).
+- `tour` script (x86guest/root/usr/bin/tour) strings everything together; headless run 11.5 s. Mixed pipeline hash
+  `x86 seq | arm64 grep | x86 sha256sum` = host's `7942fc39…` for 1..100000 (now 1..20000 for speed).

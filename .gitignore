@@ -1,0 +1,28 @@
+# clones and toolchains (read-only references or with their own git)
+/xu/
+/xnulinux/
+/dvm/
+/lakomoor/
+/unxnu/
+/pd-fork/
+/yhozen-unkernel/
+/coremark/
+/tools-host/
+/ref-lakomoor-v0.1.1/
+/post.jpg
+/xnu.md
+node_modules/
+# rebuilt outputs
+/demo/kernel/
+*.o
+*.dyn
+/x86guest/root/
+/x86guest/x86hello
+/x86guest/libc-tests/hello-musl
+/x86guest/libc-tests/sigtest
+/x86guest/coremark/coremark-*
+/x86guest/universal/uhello
+/x86guest/universal/arch
+/x86guest/universal/*.arm64
+/x86guest/universal/*.x86_64
+/demo/serve.log

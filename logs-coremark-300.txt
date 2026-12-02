@@ -1,0 +1,37 @@
+[   0.32] #                                                                                localhost# ccoremark-arm64 0x0 0x0 0x66 300
+[   0.68] 2K performance run parameters for coremark.
+[   0.68] CoreMark Size    : 666
+[   0.68] Total ticks      : 355
+[   0.68] Total time (secs): 0.355000
+[   0.68] Iterations/Sec   : 845.070423
+[   0.68] ERROR! Must execute for at least 10 secs for a valid result!
+[   0.68] Iterations       : 300
+[   0.68] Compiler version : Debian Clang 23.1.8 (++20261201073837+07d1eed783f3-1~exp1~20261201193948.103)
+[   0.68] Compiler flags   : -O2
+[   0.68] Memory location  : Please put data memory location here
+[   0.68] 			(e.g. code in flash, data on heap etc)
+[   0.68] seedcrc          : 0xe9f5
+[   0.68] [0]crclist       : 0xe714
+[   0.68] [0]crcmatrix     : 0x1fd7
+[   0.68] [0]crcstate      : 0x8e3a
+[   0.68] [0]crcfinal      : 0x5275
+[   0.68] Errors detected
+[   0.69] #                                                                                localhost# ccoremark-x86_64 0x0 0x0 0x66 300
+[   2.28] 2K performance run parameters for coremark.
+[   2.28] CoreMark Size    : 666
+[   2.28] Total ticks      : 1574
+[   2.28] Total time (secs): 1.574000
+[   2.28] Iterations/Sec   : 190.597205
+[   2.28] ERROR! Must execute for at least 10 secs for a valid result!
+[   2.28] Iterations       : 300
+[   2.29] Compiler version : Debian Clang 23.1.8 (++20261201073837+07d1eed783f3-1~exp1~20261201193948.103)
+[   2.29] Compiler flags   : -O2
+[   2.29] Memory location  : Please put data memory location here
+[   2.29] 			(e.g. code in flash, data on heap etc)
+[   2.29] seedcrc          : 0xe9f5
+[   2.29] [0]crclist       : 0xe714
+[   2.29] [0]crcmatrix     : 0x1fd7
+[   2.29] [0]crcstate      : 0x8e3a
+[   2.29] [0]crcfinal      : 0x5275
+[   2.29] Errors detected
+[   2.29] #                                                                                localhost# 

@@ -1,0 +1,19 @@
+awk: cmd. line:452: warning: escape sequence `\*' treated as plain `*'
+awk: cmd. line:550: warning: escape sequence `\(' treated as plain `('
+awk: cmd. line:550: warning: escape sequence `\)' treated as plain `)'
+awk: cmd. line:452: warning: escape sequence `\*' treated as plain `*'
+awk: cmd. line:550: warning: escape sequence `\(' treated as plain `('
+awk: cmd. line:550: warning: escape sequence `\)' treated as plain `)'
+awk: cmd. line:452: warning: escape sequence `\*' treated as plain `*'
+awk: cmd. line:550: warning: escape sequence `\(' treated as plain `('
+awk: cmd. line:550: warning: escape sequence `\)' treated as plain `)'
+awk: cmd. line:452: warning: escape sequence `\*' treated as plain `*'
+awk: cmd. line:550: warning: escape sequence `\(' treated as plain `('
+awk: cmd. line:550: warning: escape sequence `\)' treated as plain `)'
+awk: cmd. line:452: warning: escape sequence `\*' treated as plain `*'
+awk: cmd. line:550: warning: escape sequence `\(' treated as plain `('
+awk: cmd. line:550: warning: escape sequence `\)' treated as plain `)'
+config: 133 options, 10 pseudo-devices, 945 sources
+gen: done
+compile: 945 ok, 0 failed (logs/compile.log)
+link: /workspace/xnu-unkernel/xu/build/kernel/xnu.wasm (944 objects) rc=0, logs/link.log
