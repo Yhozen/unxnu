@@ -61,13 +61,17 @@ const flushMove = () => { if (pendingMove) { fbin([{ type: 1, ...pendingMove, bu
 fb.addEventListener('pointerdown', (e) => { fb.focus(); fb.setPointerCapture(e.pointerId); pendingMove = at(e); flushMove(); buttons = 1; fbin([{ type: 1, ...at(e), buttons }]); e.preventDefault(); });
 fb.addEventListener('pointerup', (e) => { pendingMove = at(e); flushMove(); buttons = 0; fbin([{ type: 1, ...at(e), buttons }]); });
 fb.addEventListener('contextmenu', (e) => e.preventDefault());
-const KEYS = { Enter: 13, Backspace: 8, Escape: 27, Tab: 9, ArrowLeft: 0xE001, ArrowRight: 0xE002, ArrowUp: 0xE003, ArrowDown: 0xE004 };
+const KEYS = { Enter: 13, Backspace: 8, Escape: 27, Tab: 9, ArrowLeft: 0xE001, ArrowRight: 0xE002, ArrowUp: 0xE003, ArrowDown: 0xE004,
+  Control: 0xE010, Shift: 0xE011, Alt: 0xE012 };   // bare modifiers only reach apps that want them (Doom)
+const held = new Map();   // e.code → the code sent on key down, so the key up matches it
 fb.addEventListener('keydown', (e) => {
   let code = KEYS[e.key];
   if (!code && e.key.length === 1) code = e.ctrlKey && /[a-z]/i.test(e.key) ? e.key.toUpperCase().charCodeAt(0) & 31 : e.key.codePointAt(0);
   if (!code || e.metaKey) return;
-  e.preventDefault(); fbin([{ type: 2, code }]);
+  held.set(e.code, code); e.preventDefault(); fbin([{ type: 2, code }]);
 });
+fb.addEventListener('keyup', (e) => { const code = held.get(e.code); if (code) { held.delete(e.code); fbin([{ type: 3, code }]); } });
+fb.addEventListener('blur', () => { const up = [...held.values()].map((code) => ({ type: 3, code })); held.clear(); if (up.length) fbin(up); });
 
 // demos
 const tz = (() => { const o = -new Date().getTimezoneOffset() / 60; return `<${o < 0 ? '-' : '+'}${String(Math.abs(o)).padStart(2, '0')}>${-o}`; })();

@@ -46,11 +46,13 @@ a.tb-btn:hover, button.tb-btn:hover, .tb-btn[aria-pressed="true"] { background: 
 
 /* ---- stage: the XNU display */
 #stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 6px 24px 0; }
-.screen { position: relative; width: min(calc(100vw - 48px), calc((100vh - var(--tb-h) - 140px) * 1.6)); aspect-ratio: 1024 / 640;
+/* the display at exactly 1024x640 CSS px when it fits (1:1, or 2:1 on a retina screen: crisp text), smaller only when it must */
+.screen { position: relative; box-sizing: content-box; width: min(1024px, calc(100vw - 48px), calc((100vh - var(--tb-h) - 140px) * 1.6)); aspect-ratio: 1024 / 640;
 	border-radius: 12px; overflow: hidden; background: #050505; border: 1px solid; border-color: var(--glass-border);
 	box-shadow: var(--alert-shadow), 0 0 0 1px rgb(0 0 0 / 60%); }
 #fb { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: none; outline: none; opacity: 0; transition: opacity .5s ease-out; }
 #fb.live { opacity: 1; }
+@media (min-width: 1072px) and (min-height: 810px) { #fb { image-rendering: pixelated; } }
 #boot { position: absolute; inset: 0; padding: 18px 22px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none;
 	font: 11.5px/1.45 var(--font-mono); color: #bdbdbd; background: radial-gradient(120% 90% at 50% 0%, #101010, #030303); transition: opacity .6s ease-out; }
 #boot.gone { opacity: 0; }
