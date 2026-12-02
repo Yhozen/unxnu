@@ -31,9 +31,25 @@ let vm;
     vm.onOutput((b) => { tl.write(b); acc.linux += dec2.decode(b, { stream: true }); if (!state.linux) { seen = (seen + new TextDecoder().decode(b)).slice(-2000);
       if (/~ # /.test(seen.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''))) { state.linux = true; $('#ls').textContent = `shell at ${secs()}`; } } });
     tl.onData((s) => vm.write(s));
+    mountPorts().catch((e) => console.log('ports mount', e.message));
   } catch (e) { $('#ls').textContent = 'error: ' + e.message; console.log('linux error', e.stack || e); }
 })();
 
+// The same SQLite 3.50.4 / Lua 5.4.7 sources, built three ways (x86guest/ports/build.sh): a static aarch64 Linux ELF,
+// mounted into the Linux VM from page memory, and arm64 + x86_64 Mach-O slices already in the XNU rootfs.
+async function mountPorts() {
+  const get = async (n) => new Uint8Array(await (await fetch('/ports/' + n)).arrayBuffer());
+  const fs = { bin: {}, share: {} };
+  const [sq, lu, sql, lua] = await Promise.all(['sqlite3.linux-arm64', 'lua.linux-arm64', 'demo.sql', 'demo.lua'].map(get));
+  const { MemoryFs } = await import('/unkernel/web.mjs');
+  const m = new MemoryFs();
+  m.writeFile('bin/sqlite3', sq, { mode: 0o755 }); m.writeFile('bin/lua', lu, { mode: 0o755 });
+  m.writeFile('share/demo.sql', sql); m.writeFile('share/demo.lua', lua);
+  await vm.mount('/opt/ports', m, { readOnly: true });
+  state.ports = true;
+  vm.write('export PATH=/opt/ports/bin:$PATH; clear\n');
+  $('#ls').textContent += ' · /opt/ports mounted';
+}
 const both = (l, d) => { if (vm) vm.write(l + '\n'); dsend(d + '\n'); };
 $('#line').addEventListener('keydown', (e) => { if (e.key === 'Enter') { both(e.target.value, e.target.value); e.target.value = ''; } });
 document.querySelectorAll('.cmd button').forEach((b) => (b.onclick = () => both(b.dataset.l || b.dataset.c, b.dataset.d || b.dataset.c)));

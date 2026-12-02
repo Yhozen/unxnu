@@ -247,3 +247,10 @@ bsd/dev/wasm/kern_machdep.c):
 - New x86guest/ports/build.sh: SQLite 3.50.4 amalgamation + Lua 5.4.7 built from source for arm64 and x86_64, lipo'd universal into /usr/bin; plus static aarch64-linux-musl ELFs for the Linux pane (ports/out).
 - sqlite link hit duplicate ___malloc_allzerop: ulibc.py only weakened aliases in top-level .c; now scans included .c too.
 - arm64 sqlite died "illegal hardware instruction" at a udot: clang's default apple-m1 CPU emits DotProd, which kwemu doesn't implement. xnu-cc arm64 now uses -mcpu=apple-m1+nodotprod+nordm+nofp16fml+nofp16 (objdump: 0 dot). Measured: arm64 `sqlite3 < demo.sql` 0.45 s, correct output.
+
+## 2026-12-02 13:30 -03 — one source, three binaries, one tab
+- duo page now fetches the static aarch64-linux ELFs and mounts them into the Linux VM from page memory (unkernel MemoryFs + vm.mount('/opt/ports', readOnly)). serve.mjs serves /ports/*.
+- Buttons "sqlite ×3" / "lua ×3": Linux arm64 ELF, Darwin arm64 Mach-O, Darwin x86-64 Mach-O (arch -x86_64), same output on all three:
+  - sqlite demo.sql: `20000|866651338|2477,...,19816` / 3.50.4 — Linux 0.97 s, XNU arm64 0.94 s, XNU x86-64 2.34 s.
+  - lua demo.lua: fib(24)=46368, 3000th prime=27449 — Linux 0.62 s, XNU arm64 0.60 s, XNU x86-64 2.47 s.
+- Gap noticed: XNU `time` puts everything in "system" (user 0.00s) — wasm thread time isn't split user/sys.
