@@ -373,3 +373,8 @@ bsd/dev/wasm/kern_machdep.c):
   3. The page writes t.gz into /opt/hole; Linux checks the md5 and resumes it ("resumed on Linux 7.3.4+"), then appends "Linux".
   4. "!teleport" on Linux; back.gz goes out through /opt/hole; the page pastes it into XNU (stty -echo; cat; bursts of 8 lines); XNU resumes it.
 - Measured in Chromium 156 (test run): full round trip in 8.3 s. Snapshots were 19,512 B gzip (XNU → Linux) and 20,576 B (Linux → XNU). The final line on XNU: `home again: 42 1000 1000000 XNU -> Linux -> XNU`.
+
+## 2026-12-02 14:43 -03 — proof: teleport.mp4
+- demo/proof/teleport.mp4 (47 frames), teleport-01..06.png, teleport-{linux,darwin}-terminal.txt, teleport-record.log: the round trip in Chromium 156, 9.2 s from click to "home again: 42 1000 1000000 XNU -> Linux -> XNU".
+- The XNU pane is muted while the page carries base64 out or types it in; it prints a "[page] N bytes …" line instead, so the story reads top to bottom.
+- record-duo.mjs: --tag (file prefix); ':teleport' takes a screenshot every 1.8 s while it runs. make-proof.sh records it too.

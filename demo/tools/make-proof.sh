@@ -15,5 +15,6 @@ node record.mjs --video --tag reel --pause 1.2 \
   --cmd 'hi-lifted' --cmd 'sqlite3-lifted < /usr/share/demo/demo.sql; qjs-lifted /usr/share/demo/demo.js' --cmd ':clear' --cmd 'mixpipe' --cmd 'sigtest' --cmd ':clear' --cmd 'race' --cmd ':clear' --cmd 'neofetch' > ../proof/reel-record.log 2>&1
 node record.mjs --video --tag lifted --pause 1.5 --cmd 'lifted' > ../proof/lifted-record.log 2>&1
 node record-duo.mjs --video > ../proof/duo-record.log 2>&1
+node record-duo.mjs --video --tag teleport --cmd ':teleport' > ../proof/teleport-record.log 2>&1
 node probe-tty.mjs > ../proof/tty-probe.txt 2>&1
 ls -la ../proof

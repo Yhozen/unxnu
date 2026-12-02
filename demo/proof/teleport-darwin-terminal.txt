@@ -1,0 +1,21 @@
+Lua 5.4.7  Copyright (C) 1994-2024 Lua.org, PUC-Rio
+> who = {"XNU"}; x = 6*7; t = {} for i = 1, 1000 do t[i] = i*i end
+> function where() return table.concat(who, " -> ") end
+> print("built on " .. who[1] .. ":", x, #t, t[1000], where())
+built on XNU:   42      1000    1000000 XNU
+> !teleport
+
+pisetta: teleport snapshot of lua.elf: 652468 bytes in /tmp/t.snap (pc 0x10478a7, 141 regions), 
+taken on Darwin 25.4.0, pid 4
+localhost# 
+[page] 19535 bytes of gzip'd snapshot carried out of XNU's terminal (md5 6d100028…), into Linux'
+s /opt/hole
+
+[page] 20587 bytes of gzip'd snapshot from Linux's /opt/hole, typed into XNU
+RE=/tmp/t.snap lua-lifted
+pisetta: lua.elf teleported: snapshot taken on Linux 7.3.4+, pid 74, resumed on Darwin 25.4.0, p
+id 13 at pc 0x10478a7 (684 KiB of guest state)
+
+> who[#who + 1] = "XNU"; print("home again:", x, #t, t[1000], where())
+home again:     42      1000    1000000 XNU -> Linux -> XNU
+> 

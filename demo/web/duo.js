@@ -6,7 +6,7 @@ const mk = (el) => { const t = new Terminal({ theme: { background: '#08090b' }, 
   const f = new FitAddon.FitAddon(); t.loadAddon(f); t.open(el); new ResizeObserver(() => f.fit()).observe(el); f.fit(); return t; };
 const tl = mk($('#tl')), td = mk($('#td'));
 const enc = new TextEncoder(), t0 = performance.now(), secs = () => ((performance.now() - t0) / 1000).toFixed(2) + ' s';
-const state = { linux: false, darwin: false };
+const state = { linux: false, darwin: false }, mute = { darwin: false };
 const acc = { linux: '', darwin: '' }, dec = new TextDecoder(), dec2 = new TextDecoder();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dw = new Worker(new URL('./worker.mjs', location.href), { type: 'module' });
 const dsend = (s) => { const data = enc.encode(s); dw.postMessage({ type: 'input', data }, [data.buffer]); };
 dw.onmessage = ({ data: m }) => {
-  if (m.type === 'output') { td.write(m.data); acc.darwin += dec.decode(m.data, { stream: true }); }
+  if (m.type === 'output') { if (!mute.darwin) td.write(m.data); acc.darwin += dec.decode(m.data, { stream: true }); }
   else if (m.type === 'mark' && m.name === 'prompt' && !state.darwin) { state.darwin = true; dsend(`\x1b]kw;${td.rows};${td.cols}\x07`); $('#ds').textContent = `zsh prompt at ${secs()}`; }
   else if (m.type === 'error') $('#ds').textContent = 'error: ' + m.text;
 };
@@ -134,9 +134,11 @@ async function teleport() {
     'print("built on " .. who[1] .. ":", x, #t, t[1000], where())']);
   // 2. snapshot it there; carry it out through the terminal (gzip, md5, base64)
   from = acc.darwin.length; dsend('!teleport\n'); await untilIn('darwin', /teleport snapshot of/, from); await sleep(500);
-  const out = await capture('darwin', 'gzip -9c /tmp/t.snap > /tmp/t.gz; md5sum < /tmp/t.gz; base64 /tmp/t.gz');
+  mute.darwin = true;   // the base64 goes to the page, not onto the screen
+  const out = await capture('darwin', 'gzip -9c /tmp/t.snap > /tmp/t.gz; md5sum < /tmp/t.gz; base64 /tmp/t.gz').finally(() => (mute.darwin = false));
   const [md5, ...rest] = out.split('\n'), gz = unb64(rest.join(''));
   r.hops.push({ from: 'darwin', gz: gz.length, md5: md5.slice(0, 32) });
+  td.write(`\r\n\x1b[35m[page] ${gz.length} bytes of gzip'd snapshot carried out of XNU's terminal (md5 ${md5.slice(0, 8)}…), into Linux's /opt/hole\x1b[0m\r\n`);
   // 3. into Linux through /opt/hole; check it, and go on there
   hole.writeFile('t.gz', gz);
   from = acc.linux.length;
@@ -147,7 +149,8 @@ async function teleport() {
   from = acc.linux.length; vm.write('!teleport\n'); await untilIn('linux', /teleport snapshot of/, from); await sleep(300);
   from = acc.linux.length; vm.write(`gzip -9c /tmp/t.snap > /opt/hole/back.gz; echo "back $((6*7))"\n`); await untilIn('linux', /back 42/, from); await sleep(200);
   const back = hole.readFile('back.gz'); r.hops.push({ from: 'linux', gz: back.length });
-  await pasteDarwin(b64(back), '/tmp/t.b64');
+  mute.darwin = true; await pasteDarwin(b64(back), '/tmp/t.b64').finally(() => (mute.darwin = false));
+  td.write(`\r\n\x1b[35m[page] ${back.length} bytes of gzip'd snapshot from Linux's /opt/hole, typed into XNU\x1b[0m\r\n`);
   from = acc.darwin.length;
   dsend('base64 -d /tmp/t.b64 | gunzip > /tmp/t.snap && PISETTA_SNAP=/tmp/t.snap PISETTA_RESTORE=/tmp/t.snap lua-lifted\n');
   await untilIn('darwin', /teleported/, from);
