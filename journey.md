@@ -524,3 +524,7 @@ bsd/dev/wasm/kern_machdep.c):
 
 ## 2026-12-02 18:08 -03: backup in parts
 - backup.sh failed: the store refuses a file of about 100 MB, and the repo bundle had grown to 105 MB with the new hero. It now writes 90 MB parts (\`cat xnu-unkernel.bundle.part-* > x.bundle\`), checks their sha256 against the bundle, and only then drops the old single file. Verified with \`git bundle verify\`.
+
+## 2026-12-02 18:15 -03: shadow cache, stress 3
+- Stress 3 (24 runs with the retry breadcrumbs): 24/24 finished. 5 retries, each "got the object lock, relocating" then "relocate kr 0" on try 1 (<= 1 ms). The freeze stays at 1 in 60 runs.
+- LVGL shadow cache on (LV_DRAW_SW_SHADOW_CACHE_SIZE 80; every window has the same 34+11 px shadow). Headless 2 s drag of Finder at 30 Hz input: 94-98 frames before, 96-114 after (3 runs), so the gain is small.
