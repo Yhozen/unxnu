@@ -607,3 +607,18 @@ bsd/dev/wasm/kern_machdep.c):
 - **Stress 17** (120/6): **120/120 clean**. The pre-wait triggered 38 times in 17 runs, with no slowdown (median 316 vs 321).
 - **Totals since the framebuffer moved to BSS: 535/540 boots clean** (40/40, 79/80, 80/80, 117/120, 119/120, 120/120).
   - Left: 2 SIGILLs and 2 app SEGVs (one overwritten-page family, rare) and 1 zone_expand claim deadlock (fixed in stress 17).
+
+## 2026-12-02 21:02 -03: the overwritten-text family's root cause: exec wrote argv/env into free pages
+
+- **Stress 18** (240 runs, 6 parallel, before this fix): **236/240 clean, 4 SIGILLs**. New variant: the desktop's text page (`object file, offset 0002c000`, only the desktop maps it) reads **zeros**. The pmap_remove + refault recovery mapped the same corrupt resident page again.
+- **The pattern across all readings:** the bad bytes were "PATH=/b…", "…lica…", "/arc…", zeros, and a pointer read back as 0x…feedfacf (the Mach-O magic, in the desktop SEGV). These are exec argv/env strings and an executable header.
+- **Root cause:** `execargs_purgeable_allocate` reserves exec's 1 MB argument buffer as *pageable, purgeable* VA in `bsd_pageable_map`.
+  - On hardware, the first copyinstr into it faults pages in. On wasm, kernel stores never fault, and kernel VA == PA.
+  - So every exec wrote its strings and the binary's header straight into **whatever physical page lay at that address**.
+  - **Measured** with `KW_BOOTARGS=wasm_execwire=0`: every page under the buffer is `q3` = **on the free queue**. Free pages go to anyone next, e.g. the file cache for the desktop's text.
+- **Fix 1** (vm_map_wire of the buffer) worked against SIGILL (**stress 19: 240 boots, 0 SIGILL, 0 SEGV**). But it put 2 boots into `stuck (q_state 1 = wired …, caller kmem_alloc (checked))`: vm_map_wire faults in *arbitrary* pages and aliases them, and each of those wired pages later blocks a kmem range needing exactly that physical page.
+- **Fix 2 (kept):** on wasm the exec-args buffer is **wired kmem** in bsd_pageable_map (KMA_KOBJECT|KMA_DATA): its pages are the identity pages themselves (check boot: `q1 kernel` for all three probed pages). Volatilize/reference are no-ops; the buffer stays in the cache.
+- Also: wasm kmem treats `KMA_PAGEABLE` as wired (kmem_alloc_pageable, OSMalloc pageable, zone-info buffers had the same never-faulted problem).
+- The SIGILL recovery now drops a clean corrupt file page so the retry re-reads it from the file.
+- A/B switches now: `wasm_noenter`, `wasm_retryyield`, `wasm_execwire`.
+- xnu-src 7e121a3; stress 20 (240 runs, 6 parallel) running.
