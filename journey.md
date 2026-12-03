@@ -653,3 +653,22 @@ Stress 20 was not lost to the interruption: it finished. 21–23 followed. All 2
 - **Final kernel (stresses 23 + 24): 480/480 boots finished, 476 clean** (3 recovered SIGILLs, 1 Life SIGSEGV at va 0x370).
 - **Since the framebuffer moved to BSS: 2220 of 2240 boots clean.** Before today: 34 of 40.
 - Note: xu/xnu-src carries 16 imported upstream commits from earlier today (LakoMoor / xnu-unkernel@localhost, committed 11:38, before this work). All of this session's commits are authored and committed as Gabriel Perez. Nothing was pushed anywhere.
+
+## 2026-12-02 22:01 -03: extra time until 23:30: Life SEGV, kernel-pageable audit, the 0006c890 writer
+
+**Life (x86-64) SIGSEGV at NULL+0x370**: same rip and backtrace both times (qd2, qn8). Symbolized against macapp/build-lvgl-x86_64/Life.x86_64:
+`lv_event_send+0x2c <- lv_display_send_event+0x52 <- lv_inv_area+0x161 <- lv_obj_invalidate_area <- draw <- lv_timer_handler <- ak_main <- main`.
+- lv_display_send_event does `mov %rdi,%rbx; call lv_memset; ...; add $0x360,%rbx; call lv_event_send`. lv_event_send reads 0x10(%rdi) = 0x370, so **rbx was 0 right after the lv_memset call**.
+- The caller (lv_inv_area) had just stored through the same pointer (`mov %eax,0x288(%rbx)`) without faulting, so the disp pointer was non-NULL going in. lv_memset is `jmp memset`, and memset never touches rbx.
+- So the app didn't compute a NULL. **A callee-saved register got lost across a call**: either the kwemu x86 front end (JIT handback after a fault inside the region) or the kernel's saved x86 state. It's not an app bug. Both crashes happened at 9.35–9.42 s, late in the run.
+- Added to macapp/crash.h: on x86 the crash line now also prints all 16 GPRs and the faulting frame's words, which separates "one register lost" from "whole state wiped".
+
+**Audit: kernel copies into pageable kernel memory** (same trap as exec):
+- KMA_PAGEABLE is already stripped in kmem_alloc on wasm, so kmem_alloc_pageable and kalloc-large are wired.
+- Every remaining vm_map_copyout or vm_map_enter into a kernel pmap is now logged. Measured over a full desktop session: **0 vm_map_copyout into kernel maps**, and 13 vm_map_enter calls, all at boot (0.17–0.27 s):
+  - 10 zone submap ranges (tag 12; populated through identity claims);
+  - the 258-page exec-args VA (released by the exec fix);
+  - one 4-page IOSkywalk mapping at 0x53c2000 that no kernel alias ever backs (0 kalias enters in the run).
+- The paths exist (IOUserClient matching/properties OOL, kernel-buffer copyout into kernel_map). That last one would memmove into an unclaimed identity page. But the demo doesn't hit them, so no change is needed.
+
+**0006c890 overwrite**: the 4 hits landed on physical pages 0x4d54, 0x4d64 (twice) and 0x4d84, all at offset 0xb90, so a narrow, repeatable physical range. In a normal run those pages are zone pages (kwatch: zone_expand populates 0x4d52–0x4d90). Next: run stress 25 (480 boots) with kwatch, logging populate/depopulate in 0x4d40000–0x4da0000, to see which kernel owner gives those pages back before the overwrite.

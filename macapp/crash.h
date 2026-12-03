@@ -14,7 +14,7 @@ static const char *crash_name = "?";
 static void crash_handler(int sig, siginfo_t *si, void *ctx)
 {
 	ucontext_t *uc = ctx;
-	char b[1024]; int n = 0;
+	char b[2048]; int n = 0;
 	struct __darwin_mcontext64 *m = uc->uc_mcontext;
 #if defined(__aarch64__)
 	unsigned long fp = m->__ss.fp;
@@ -28,6 +28,16 @@ static void crash_handler(int sig, siginfo_t *si, void *ctx)
 	unsigned long fp = m->__ss.x[5];
 	n += snprintf(b + n, sizeof b - n, "%s: crashed: signal %d at rip 0x%lx rsp 0x%lx rbp 0x%lx fault 0x%lx bt", crash_name, sig,
 	    m->__ss.pc, m->__ss.sp, fp, (unsigned long)si->si_addr);
+	{   /* all 16 GPRs (x86 order: rax rcx rdx rbx rsp rbp rsi rdi r8..r15) and the top of the faulting frame, to tell a
+	     * wrong register (front end / saved state) from a wrong value the app computed */
+		n += snprintf(b + n, sizeof b - n, " gpr");
+		for (int i = 0; i < 16; i++) n += snprintf(b + n, sizeof b - n, " %lx", (unsigned long)m->__ss.x[i]);
+		unsigned long sp = m->__ss.sp;
+		if (sp && !(sp & 7) && fp > sp && fp - sp <= 0x200) {
+			n += snprintf(b + n, sizeof b - n, " frame");
+			for (unsigned long a = sp; a < fp + 0x60 && n < (int)sizeof b - 220; a += 8) n += snprintf(b + n, sizeof b - n, " %lx", *(unsigned long *)a);
+		}
+	}
 #endif
 	for (int i = 0; i < 16 && fp && !(fp & 7) && n < (int)sizeof b - 24; i++) {
 		unsigned long *f = (unsigned long *)fp;
