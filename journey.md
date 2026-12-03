@@ -688,3 +688,14 @@ Stress 20 was not lost to the interruption: it finished. 21–23 followed. All 2
   - All 4 overwritten pages (0x4d54, 0x4d64 twice, 0x4d84) are exactly such top pages, and offset 0xb90 is 0x460 bytes below the stack top (kstackptr = stack end - 16).
   - So the writer is **a thread running on a kernel stack whose top page is not (or no longer) that stack's page**: in the failing boots the page was a desktop file page.
 - **stack_collect never frees a stack** (60 boots, 0 frees), so it isn't a stack freed and reused. Stress 26 now logs identity claims in that range too.
+
+## 2026-12-02 22:40 -03: stress 26, stack headroom probe, diagnostics off the default kernel
+
+- **Stress 26** (360 boots, 6 parallel; diagnostic build with identity-claim logging in 0x4d40000–0x4da0000): **360/360 clean**, 0 SIGILLs, 0 Life crashes.
+  - Claims in that range: 975+222 via the free queue (kmem_alloc), 181 free queue + 40 relocated (zone_expand), 31 relocated (kmem_alloc), 28 zalloc early reloc, 4 cpu free cache.
+  - The page numbers in these lines printed as `<ptr>` (doprnt hid the %x), so they can't be matched to the 0x4dX4 stack top pages. That logging was a slip; it should have spelled the numbers.
+- **Stack overflow into a guard page: ruled out.** Without an MMU, an overflowing kernel stack writes into the unbacked guard page, i.e. whatever page has that physical address, so I checked headroom. Probe in vm_page_claim_identity, kmem populate, zone_expand and vm_fault, 48 boots: the deepest point left **12159 of 16384 bytes**. Stacks use about 4 KB, nowhere near the base. The lead stays: a thread running with its top frame in a page the kernel does not own.
+- **Diagnostics off the default kernel.** All of this evening's print-only diagnostics (ca5ecff, 76c1040, 7cf74ec) live on xnu-src branch **diag-kwatch**. Revert commit 4c19c4c on x86-macho brings the tree back to exactly 98d063c (`git diff 98d063c HEAD` is empty).
+  - Rebuilt the demo kernel: 11399975 bytes, the same size as the final kernel.
+  - macapp is rebuilt with the crash.h register dump. That's a userland change; it only prints on a crash.
+- **Stress 27** (240 boots, final kernel): running.
