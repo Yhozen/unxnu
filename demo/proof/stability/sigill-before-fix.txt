@@ -1,0 +1,18 @@
+# qi78.log
+illegal instruction: desktop pc 0x10005e048 decoded 622f3d48, memory now 622f3d48 (copyin 0), ppn 005330
+illegal instruction: invalidated the page (kr 0); it now reads 622f3d48 (copyin 0), ppn 005330 (same page: not dropped); retrying
+illegal instruction: desktop pc 0x10005e048 decoded 622f3d48, memory now 622f3d48 (copyin 0), ppn 005330
+illegal instruction: invalidated the page (kr 0); it now reads 622f3d48 (copyin 0), ppn 005330 (same page: not dropped); retrying
+
+# qk22.log
+illegal instruction: desktop pc 0x10007d014 decoded 6163696c, memory now 6163696c (copyin 0), ppn 004b15
+illegal instruction: ppn 004b15: pv list has this mapping (2 mapping(s) in all); page q_state 12, wire 0, object file, offset 0007d000
+illegal instruction: invalidated the page (kr 0); it now reads 6163696c (copyin 0), ppn 004b15 (same page: not dropped); retrying
+illegal instruction: desktop pc 0x10007d014 decoded 6163696c, memory now 6163696c (copyin 0), ppn 004b15
+
+# qn53.log
+illegal instruction: desktop pc 0x100034408 decoded 00000000, memory now 00000000 (copyin 0), ppn 004afa
+illegal instruction: ppn 004afa: pv list has this mapping (1 mapping(s) in all); page q_state 12, wire 0, object file, offset 00034000
+  mapping: pmap 000000000691a570 (this task) va 0000000100034000 pte valid
+illegal instruction: invalidated the page (kr 0); it now reads 00000000 (copyin 0), ppn 004afa (same page: not dropped); retrying
+

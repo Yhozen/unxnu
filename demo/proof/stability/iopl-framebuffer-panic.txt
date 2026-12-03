@@ -1,0 +1,1 @@
+panic(caller 0): vm_page_claim_identity: page 0x44c1 stuck (q_state 14, wired 1, busy 0, object 0x5bbc900, why 2, kr 5, excl-owner-is-me 0, excl-held 0, shared x0, last shared locker is me 0, my rwlocks 2, caller kmem_alloc (permanent, large, unchecked)) @vm_resident.c:8009

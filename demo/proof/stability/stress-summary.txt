@@ -1,0 +1,68 @@
+# Stress batches, regenerated at the end of the day by classify.sh from the per-run logs.
+# Tags: iopl-stuck / panic:<msg> (kernel panic), freeze? (log ends on a claim pause), retry-storm, sigill, segv
+# (an app crashed), no-desktop (the boot never announced the framebuffer), holes:N (kmem holes used; not a failure).
+# Batch 6 is left out (its log prefix is uncertain); batches 1-5 predate the reproducer. Clean = no tag but holes.
+== stress 7 (40 boots): clean 35/40
+run 4: freeze?
+run 5: freeze?
+run 12: iopl-stuck
+run 13: freeze?
+run 23: iopl-stuck
+== stress 8 (40 boots): clean 37/40
+run 2: segv
+run 12: iopl-stuck
+run 16: iopl-stuck
+== stress 9 (40 boots): clean 38/40
+run 12: segv
+run 40: holes-released holes:2 no-desktop
+== stress 10 (40 boots): clean 38/40
+run 7: iopl-stuck
+run 13: iopl-stuck holes:1
+== stress 11 (40 boots): clean 37/40
+run 1: iopl-stuck holes-released holes:4
+run 6: sigill
+run 22: holes-released holes:2
+run 27: sigill
+== stress 12 (40 boots): clean 40/40
+== stress 13 (80 boots): clean 79/80
+run 33: holes-released holes:2
+run 78: sigill
+== stress 14 (80 boots): clean 80/80
+run 33: holes-released holes:2
+== stress 15 (120 boots): clean 117/120
+run 3: holes-released holes:2
+run 17: segv
+run 22: sigill
+run 59: segv
+== stress 16 (120 boots): clean 119/120
+run 66: panic:panic(caller 0): vm_page_claim_identity: page 0x4e24 stuck (q_state
+run 111: holes-released holes:2
+== stress 17 (120 boots): clean 120/120
+run 87: holes-released holes:2
+== stress 18 (240 boots): clean 236/240
+run 31: holes-released holes:2
+run 53: sigill
+run 74: sigill
+run 86: holes-released holes:2
+run 170: holes-released holes:2
+run 171: sigill
+run 190: sigill
+== stress 19 (240 boots): clean 238/240
+run 23: panic:panic(caller 0): vm_page_claim_identity: page 0x49de stuck (q_state
+run 165: holes-released holes:2
+run 215: panic:panic(caller 0): vm_page_claim_identity: page 0x4a6f stuck (q_state
+== stress 20 (240 boots): clean 238/240
+run 104: panic:panic(caller 0): waitq(0x1366b0) lock timeout after 500000189 ticks
+run 173: holes-released holes:2
+run 238: panic:panic(caller 0): waitq(0x1366b0) lock timeout after 500000030 ticks
+== stress 21 (240 boots): clean 239/240
+run 3: panic:panic(caller 0): waitq(0x1366b0) lock timeout after 500000041 ticks freeze?
+run 115: holes-released holes:2
+== stress 22 (240 boots): clean 238/240
+run 24: holes-released holes:2
+run 60: holes-released holes:2
+run 141: panic:panic(caller 0): vm_page_claim_identity: page 0x439b stuck (q_state
+run 167: sigill
+== stress 23 (240 boots): clean 238/240
+run 26: sigill holes:1
+run 187: segv

@@ -283,7 +283,7 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | rootfs-x86.cpio now (with Doom.app) / xnu-x86.wasm | 51.43 MB (21.90 MB gzip -9) / 11.38 MB (3.41 MB gzip -9) |
 | kwramfs written-file budget | 4 MB in 64 KiB chunks, then ENOSPC (`tests/fs.sh` ×3 + `tests/pipe.sh` pass; gzip of a 634,442 B file round-trips) |
 | hero runs after the vm_page_claim_identity fix | 6 of 6 clean (before: 2 of 5 failed, one desktop crash, one claim stall during Doom's start) |
-| stress, headless: boot + 6 windows incl. Calculator, Life (x86-64), Doom | 35 of 36 finished; 6 claim retries in 5 runs: the 4 runs that finished got the lock on the next try (≤ 2 ms); the fifth was the 1 whole-system freeze (see the honest list) |
+| **stress: boot + 6 windows incl. Calculator, Life (x86-64), Doom; 4–6 boots in parallel** | **final kernel: 238 of 240 clean, 240 of 240 finished (6 in parallel); before today: 34 of 40** (details under "Stability") |
 | crash banner (`kill -SEGV` Life from zsh, headless) | 6 of 8 runs show the banner and Life's own backtrace line; 1 run had no crash line, 1 ran into a boot panic |
 | desktop tour in Chromium (record-mac.mjs) | 1411 frames presented in 36 s; video 42.8 s, 2.65 MB |
 | usleep / poll overshoot on XNU/wasm | +1–2 ms (1 → 1.95 ms, 10 → 12.0 ms, 30 → 32.2 ms) |
@@ -317,7 +317,47 @@ The CoreMark numbers are not official scores (EEMBC acceptable-use agreement). T
 The last kernel line before userland is `load_init_program: attempting to load /sbin/launchd`. After it,
 launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch hops and CoreMark all run past that prompt.
 
+## Stability (stress, measured today)
+
+`/tmp/pstress.sh N P` (the script is in demo/proof/stability/pstress.sh) boots N fresh machines, P at a time, each running
+`desktop --open about,activity,finder,calculator,life,doom` for 9 s of input events, and greps the log for panics, freezes and app crashes.
+
+| Batch | Kernel | Boots (parallel) | Clean | What failed |
+|---|---|---|---|---|
+| baseline | before today's fixes | 40 (4) | 34 | freezes, claim panics, SIGILL |
+| 6 | stale-mapping checks, kmem holes (64 KB) | 40 (4) | 35 | 2 IOPL claim panics, 1 SEGV, 2 freezes |
+| 7 | holes of any size | 40 (4) | 35 | 3 freezes, 2 IOPL claim panics |
+| 8 | **pmap honours `PMAP_OPTIONS_NOENTER`** + bounded RetryFault yield | 40 (4) | 37 | 2 IOPL claim panics, 1 Life SEGV; **0 freezes** |
+| 12 | + **framebuffer in kernel BSS** | 40 (4) | **40** | none |
+| 13 / 14 | same (diagnostics) | 80 + 80 (4) | 79 / 80 | 1 SIGILL |
+| 15 / 16 | same | 120 + 120 (6) | 117 / 119 | 1 SIGILL, 2 app SEGVs / 1 zone_expand claim deadlock |
+| 17 | + zone_expand waits before taking the kernel object lock | 120 (6) | **120** | none |
+| 18 | same | 240 (6) | 236 | 4 SIGILL (overwritten app text) |
+| 19 | + exec-args buffer wired (vm_map_wire) | 240 (6) | 238 | **0 SIGILL, 0 SEGV**; 2 claim panics on aliased wired pages |
+| 20 | exec-args buffer as wired kmem; `KMA_PAGEABLE` wired | 240 (6) | 238 | 0 SIGILL, 0 SEGV; 2 boot hangs (waitq timeout) |
+| 21 | + no zone pre-wait during bootstrap | 240 (6) | 239 | 1 boot hang (a claim paused with interrupts off) |
+| 22 | + claims never block with interrupts off / in bootstrap | 240 (6) | 238 | 1 nested claim stuck at boot; 1 SIGILL **recovered** (run finished) |
+| **23 (final kernel)** | + a nested claim may take a spare from the outer populate | 240 (6) | **238; all 240 boots finished** | 1 SIGILL **recovered**; 1 Life (x86-64) SIGSEGV at va 0x370 (same address as in batch 8) |
+
+**Totals since the framebuffer moved to BSS: 1982 of 2000 boots clean** (12 batches). Final kernel: 240 of 240 boots
+reached the end of the 9 s session, and 238 had no failure at all.
+
+Batches 9–11 (38, 38 and 37 of 40) were intermediate attempts at the IOPL panic, with holes for permanent ranges. They are in journey.md.
+
+What the root causes were (all on the wasm side of XNU):
+1. **Whole-machine freeze**: vm_fault enters pages with `PMAP_OPTIONS_NOWAIT`. When the pv zone was empty, it asked the pmap to preallocate with `PMAP_OPTIONS_NOENTER`, which the wasm pmap ignored. So `goto RetryFault` (vm_fault.c line 5741, found by a per-goto tracer) looped forever. The kernel is never preempted, so the whole machine spun.
+   - Caught live: the frozen node burned one core (200 ticks per 2 s). gdb walked the rbp chain through `--perf-basic-prof` names: `readv → … → copyout → vm_fault → vm_fault_internal → vm_fault_enter_prepare`.
+2. **Boot panic `stuck (q_state 14)`**: the 2.5 MB framebuffer had to claim 642 exact physical pages at 0.3 s of boot, and one of them was sometimes wired for I/O for seconds. It now lives in kernel BSS.
+3. **zone_expand claim deadlock**: zone_expand claimed its chunk's pages while holding the kernel object lock exclusive. It now waits for them to be claimable first.
+4. **Overwritten app text** (SIGILL with `PATH=/b…`, `…lica`, zeros; SEGV on a pointer reading `0x…feedfacf`): exec's 1 MB argument buffer is pageable VA. On wasm, kernel stores never fault and VA == PA, so argv, env and the Mach-O header were written into **free pages**. That's measured: with `wasm_execwire=0`, every page under the buffer is on the free queue (q3), and those pages could already be someone's text. It is now wired kmem.
+
+5. **Boot hangs and stuck claims from the fixes themselves** (batches 19–22): vm_map_wire'd pages blocking later kmem ranges, pauses during bootstrap or with interrupts off (waitq lock timeout), and a nested claim waiting on a spare page its own outer populate held. All fixed, as the table shows.
+
+A/B switches (boot-args, e.g. `KW_BOOTARGS="wasm_noenter=0" node fb-node.mjs …`): `wasm_noenter`, `wasm_retryyield`, `wasm_execwire`.
+
 ## Proof (demo/proof/)
+
+- `stability/`: today's stress work. `stress-summary.txt` (every batch, per-run failure tags), `pstress.sh` / `classify.sh` (the reproducer and the log classifier), `retry-storm-fixes-off.txt` (vm_fault.c:5741 spinning 100000 times with the NOENTER fix off), `execargs-ab.txt` (pages under exec's buffer: free-queue pages before, kernel pages after), `sigill-before-fix.txt`, `iopl-framebuffer-panic.txt`, `zone-expand-panic.txt`.
 - **`hero.mp4` (38.4 s) and `hero-01..12-*.png`, `hero-console.txt`: the tight story in Chromium 156, real CDP mouse
   and keys, with captions:**
   - the boot log (ends `load_init_program: attempting to load /sbin/launchd`, then the command the page sends);
@@ -389,14 +429,12 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
   app slows the whole single-CPU machine.
 - The scripted tours (`scene.py`, `record-mac.mjs`) drive fixed screen positions, and their timing drifts when the
   guest is busy.
-- `vm_page_claim_identity` (the wasm pmap claims the page behind each address 1:1):
-  - Early in the kwfb work, boot once panicked with `… stuck (wired 1)`. That has not been seen since.
-  - Before the latest fix, 1 hero run in 5 stalled while Doom started, on `page … busy (q_state 10 = active, wired 0, busy 0)`. The page was owned by an object whose try-lock kept failing.
-  - The fix relocates the page under the object lock when the claiming thread holds it already. The next 6 runs were clean, but the new path never logged in them, so the cause is not proven.
-  - Another run in those 5 had the desktop crash right after launching Calculator (`EXC_CORPSE_NOTIFY … pid 3`). With the crash reporter in place it was **not reproduced in about 60 runs since**, so its cause is still unknown.
-  - One headless run had the desktop die at start with **SIGILL at the first instruction of `lv_draw_sw_blend`** (`sub sp, sp, #0xb0`, esr 0x2000000). That is valid code, so the instruction fetch saw the wrong bytes: either a text page with wrong contents or a kwemu decode or JIT bug. The reporter now dumps the instruction words on SIGILL, but it has not recurred, so it is not explained. It may be the same bug as the Calculator-time desktop crash.
-  - One boot panicked `… stuck (q_state 8 …)` with the object lock held **shared** (owner 0). The kernel now records the last shared locker and prints whether it is the claiming thread. In 36 runs since, no retry was a self-deadlock (every time the lock was free again on the next try).
-  - One headless run in 24 **froze the whole system** right after a claim retry printed. It has not recurred with the new breadcrumbs (pause/resume, lock taken, relocate kr), so where it blocks is not yet known.
+- Stability under load (see "Stability" above). The four failure families found today are fixed, and their stories are in journey.md. Still open:
+  - **One rare page overwrite is left** (about 1 boot in 240 since the exec fix). Something stores `{0x0006c890, 1}` at page offset 0xb90 of a page it no longer owns, and the page was the desktop's text both times. 0x6c890 is a pointer into the kernel's merged `.rodata` (string constants), so it is probably a stale kernel structure or stack frame. Not identified. The desktop survives it: the SIGILL path drops the corrupt clean file page and refetches it (both cases in batches 22–23 finished normally).
+  - **Life (x86-64) SIGSEGV at va 0x370**, twice in about 1000 boots: a read at NULL+0x370 inside Life. The kernel retry says the address is really unmapped, so it is a Life or x86 front-end bug, not memory corruption. Not fixed.
+  - The kmem "holes" (ranges skipped because a page in them can't be claimed yet) waste kernel VA. If a large allocation runs out of space, they are given back and it waits for the claim instead.
+  - The SIGILL recovery (drop the stale PTE and the clean file page, then refetch) is a safety net. With the exec fix it has not fired in the stress runs since.
+  - Kernel code that writes into *other* pageable kernel memory would hit the same never-faulted trap as exec did. kmem's `KMA_PAGEABLE` is now wired on wasm, but `vm_map_copyout` into kernel maps was not audited.
   - Life (x86-64) once died with SIGSEGV at a fault address just under its stack top (`0x16fdffa50`, the stack ends at 0x16fe00000). Not reproduced.
 - x86-64 only covers **static** Mach-O. There is no dyld, no `LC_MAIN` dynamic binary and no x86 commpage.
 - pisetta (lifted Linux ELFs):

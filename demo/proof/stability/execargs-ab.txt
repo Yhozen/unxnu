@@ -1,0 +1,9 @@
+# wasm_execwire=0 (old behaviour): pages under exec's argument buffer
+execargs: new buffer: page 0 [q3 no object], page 1 [q3 no object], header page [q3 no object]
+execargs: cached buffer: page 0 [q3 no object], page 1 [q3 no object], header page [q3 no object]
+execargs: cached buffer: page 0 [q3 no object], page 1 [q3 no object], header page [q3 no object]
+
+# fix on (wired kmem)
+execargs: a new 1032 KB exec-args buffer, wired kmem (kr 0)
+execargs: new buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
