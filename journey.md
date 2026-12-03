@@ -622,3 +622,18 @@ bsd/dev/wasm/kern_machdep.c):
 - The SIGILL recovery now drops a clean corrupt file page so the retry re-reads it from the file.
 - A/B switches now: `wasm_noenter`, `wasm_retryyield`, `wasm_execwire`.
 - xnu-src 7e121a3; stress 20 (240 runs, 6 parallel) running.
+
+## 2026-12-02 21:36 -03: stress 20–23 on the final fixes; what is left
+
+Stress 20 was not lost to the interruption: it finished. 21–23 followed. All 240 boots, 6 in parallel:
+- **Stress 20** (exec-args buffer as wired kmem, KMA_PAGEABLE wired): **238/240**. 0 SIGILL, 0 SEGV. 2 boot hangs: `waitq(0x1366b0) lock timeout`, right after the new zone_expand pre-wait paused **during bootstrap** (0.19 s).
+- **Stress 21** (pre-wait only after STARTUP_SUB_LOCKDOWN): **239/240**. 1 boot hang, the same waitq timeout, this time a claim that paused with **interrupts off** (why 3, 0.35 s).
+- **Stress 22** (claims never block with interrupts off or during bootstrap): **238/240**.
+  - Run 141: a stuck claim at 0.22 s, `no object, busy, NOT_ON_Q, caller zone_expand (object)`. That is a page held by this very thread: a spare in the page list of an outer populate that the zone expansion runs inside.
+  - Run 167: a SIGILL that the new recovery **survived**: "dropped the resident copy of that file page; refetching from the file". The page then read 940000c0 (real code); the run finished normally (333 frames).
+- **Stress 23** (a nested claim swaps a spare out of an outer populate's list, xnu-src 98d063c): **238/240, and all 240 boots finished**. 0 hangs, 0 claim panics.
+  - Run 26: SIGILL, recovered, run finished. Run 187: Life (x86-64) SIGSEGV at va 0x370, the same address as in stress 8: a repeatable null+0x370 read in Life, shown by the desktop as "Life quit unexpectedly".
+- **What is left of the overwrite family:** after the exec fix, about 1 in 240. Both recent cases write `0006c890 00000001` at **page offset 0xb90** of a file page.
+  - A link map (wasm-ld --Map into /tmp, same inputs) puts 0x6c890 inside merged .rodata: a pointer to a string constant (it lands in an IOKit PM log format string, likely tail-merged). So something stores {string pointer, 1} into a page it no longer owns: a stale kernel structure or stack frame. Not identified.
+  - The desktop now recovers from it.
+- **Totals since the framebuffer moved to BSS: 1982 of 2000 boots clean** over 12 batches; the last 960 boots (stresses 20–23): 953 clean.
