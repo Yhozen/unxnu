@@ -283,7 +283,7 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | rootfs-x86.cpio now (with Doom.app) / xnu-x86.wasm | 51.43 MB (21.90 MB gzip -9) / 11.38 MB (3.41 MB gzip -9) |
 | kwramfs written-file budget | 4 MB in 64 KiB chunks, then ENOSPC (`tests/fs.sh` ×3 + `tests/pipe.sh` pass; gzip of a 634,442 B file round-trips) |
 | hero runs after the vm_page_claim_identity fix | 6 of 6 clean (before: 2 of 5 failed, one desktop crash, one claim stall during Doom's start) |
-| **stress: boot + 6 windows incl. Calculator, Life (x86-64), Doom; 4–6 boots in parallel** | **final kernel: 476 of 480 clean, 480 of 480 finished (6 in parallel); before today: 34 of 40** (details under "Stability") |
+| **stress: boot + 6 windows incl. Calculator, Life (x86-64), Doom; 4–6 boots in parallel** | **final kernel: 1074 of 1080 clean, 1080 of 1080 finished (6 in parallel); before today: 34 of 40** (details under "Stability") |
 | crash banner (`kill -SEGV` Life from zsh, headless) | 6 of 8 runs show the banner and Life's own backtrace line; 1 run had no crash line, 1 ran into a boot panic |
 | desktop tour in Chromium (record-mac.mjs) | 1411 frames presented in 36 s; video 42.8 s, 2.65 MB |
 | usleep / poll overshoot on XNU/wasm | +1–2 ms (1 → 1.95 ms, 10 → 12.0 ms, 30 → 32.2 ms) |
@@ -339,10 +339,14 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 | 22 | + claims never block with interrupts off / in bootstrap | 240 (6) | 238 | 1 nested claim stuck at boot; 1 SIGILL **recovered** (run finished) |
 | **23 (final kernel)** | + a nested claim may take a spare from the outer populate | 240 (6) | **238; all 240 boots finished** | 1 SIGILL **recovered**; 1 Life (x86-64) SIGSEGV at va 0x370 (same address as in batch 8) |
 | **24 (final kernel)** | same | 240 (6) | **238; all 240 boots finished** | 2 SIGILLs, both **recovered** |
-
-**Totals since the framebuffer moved to BSS: 2220 of 2240 boots clean** (13 batches). **Final kernel: 480 of 480 boots
-reached the end of the 9 s session; 476 had no failure at all.** The 4 others are 3 recovered SIGILLs and 1 Life crash
-(the desktop stayed up). No panic and no hang in those 480 boots.
+| 25 (final kernel + print-only diagnostics) | kwatch logging, Life's crash handler prints all GPRs | 480 (6) | **478; all 480 finished** | 1 Life crash, caught with registers (see the honest list); 1 SIGILL **recovered** |
+| 26 (final kernel + print-only diagnostics) | + identity-claim logging | 360 (6) | **359; all finished** | 1 SIGILL **recovered** |
+| **27 (final kernel)** | diagnostics reverted (the tree equals 98d063c) | 240 (6) | **240** | none |
+| **28 (final kernel)** | same | 360 (6) | **358; all 360 finished** | 1 SIGILL **recovered** (page 0x4d74, a stack top page); 1 Life crash (registers in `life-crash-registers-2.txt`) |
+**Totals since the framebuffer moved to BSS: 3655 of 3680 boots clean** (17 batches). **Final kernel (batches 23, 24, 27
+and 28): 1080 of 1080 boots reached the end of the 9 s session, and 1074 had no failure at all.** The 6 others are 4 recovered
+SIGILLs and 2 Life crashes (the desktop stayed up). No panic and no hang. The print-only diagnostic batches 25 and 26 add
+837 clean of 840.
 
 Batches 9–11 (38, 38 and 37 of 40) were intermediate attempts at the IOPL panic, with holes for permanent ranges. They are in journey.md.
 
@@ -433,12 +437,28 @@ A/B switches (boot-args, e.g. `KW_BOOTARGS="wasm_noenter=0" node fb-node.mjs …
 - The scripted tours (`scene.py`, `record-mac.mjs`) drive fixed screen positions, and their timing drifts when the
   guest is busy.
 - Stability under load (see "Stability" above). The four failure families found today are fixed, and their stories are in journey.md. Still open:
-  - **One rare page overwrite is left** (4 times in 960 boots since the exec fix, always the same signature). Something stores `{0x0006c890, 1}` at page offset 0xb90 of a page it no longer owns, and the page was the desktop's text both times. 0x6c890 is a pointer into the kernel's merged `.rodata` (string constants), so it is probably a stale kernel structure or stack frame. Not identified. The desktop survives it: the SIGILL path drops the corrupt clean file page and refetches it (all 4 runs finished normally).
-  - **Life (x86-64) SIGSEGV at va 0x370**, twice in about 1000 boots: a read at NULL+0x370 inside Life. The kernel retry says the address is really unmapped, so it is a Life or x86 front-end bug, not memory corruption. Not fixed.
+  - **One rare page overwrite is left**: 7 times in about 2,400 boots since the exec fix, always the same shape: `{0x0006c890, 1}` (`0x0006cbd0` in the builds made tonight, so the value moves with the kernel image: it is a pointer into the kernel's `.rodata`) at page offset 0xb90, always desktop text, always recovered (the SIGILL path drops the corrupt clean file page and refetches it).
+    - **New today: the physical pages are kernel stack top pages.** All 7 hits were pages 0x4d54 (twice), 0x4d64 (twice), 0x4d74 (twice) and 0x4d84. kmem logging shows kernel stacks (4 pages plus 3 guards) laid out at 0x4d41, 0x4d49, …, 0x4d61, …, 0x4d81, so 0x4dX4 is the top page of a stack. Offset 0xb90 is 0x460 bytes below the stack top (the stack end minus a 16-byte thread_kernel_state), i.e. a thread's first frames.
+    - So some thread runs with its top frames in a page the kernel doesn't own at that moment (in the failing boots it was a desktop file page).
+    - Ruled out:
+      - stack_collect freeing stacks: it freed 0 in 60 boots;
+      - overflowing into a guard page: the deepest probed point left 12159 of 16384 bytes, in 48 boots;
+      - kernel aliases: none in a session.
+    - Not identified. The diagnostics are on xnu-src branch `diag-kwatch`.
+  - **Life (x86-64) crashes on a wrong pointer**, 4 times in about 3,700 boots. This is not a Life bug: the value changes under the app.
+    - Batch 25 caught one with all registers (`demo/proof/stability/life-crash-registers.txt`). In `refr_area`, `lv_global->disp_refr` is loaded from memory 4 times. The first 3 loads give a working display pointer; the 4th gives `0xfa800000`, with no store in between.
+    - Batch 28 caught the same site again with `0x507d400`: a value shaped like a kernel address (kernel VA == PA, below 256 MB). It's a lead that Life's bss page was read through a page the kernel was using at the time. With the stack-top writes above, the shared suspect is one physical page in use by both user space and the kernel.
+    - The earlier two crashes are the same family: `rbx` (callee-saved) is 0 right after `memset`, which never touches it.
+    - So either the x86 front end (kwemu JIT) or the kernel's handling of Life's pages returns a wrong value. I read the kwemu data-TLB flush and the JIT's inline TLB check and found nothing wrong.
+    - Ruled out as triggers: PNG captures (60 boots with a capture every 300 ms gave 0 crashes) and Life's age (30 boots of 16 s gave 0 crashes).
+    - Not fixed.
   - The kmem "holes" (ranges skipped because a page in them can't be claimed yet) waste kernel VA. If a large allocation runs out of space, they are given back and it waits for the claim instead.
-  - The SIGILL recovery (drop the stale PTE and the clean file page, then refetch) is a safety net. With the exec fix it has not fired in the stress runs since.
-  - Kernel code that writes into *other* pageable kernel memory would hit the same never-faulted trap as exec did. kmem's `KMA_PAGEABLE` is now wired on wasm, but `vm_map_copyout` into kernel maps was not audited.
-  - Life (x86-64) once died with SIGSEGV at a fault address just under its stack top (`0x16fdffa50`, the stack ends at 0x16fe00000). Not reproduced.
+  - The SIGILL recovery (drop the stale PTE and the clean file page, then refetch) is a safety net. Since the exec fix it only catches the rare overwrite above.
+  - **Pageable kernel memory (the exec trap), audited.** kmem's `KMA_PAGEABLE` is wired on wasm. Every `vm_map_copyout` and `vm_map_enter` into a kernel pmap was logged over a full desktop session:
+    - 0 copyouts into kernel maps;
+    - 13 enters, all at boot: 10 zone submap ranges, populated through identity claims; the exec-args VA, released by the exec fix; and one 4-page IOSkywalk mapping that nothing touches (0 kernel aliases).
+    - The risky paths still exist but the demo doesn't reach them: IOUserClient matching/properties OOL data, and `vm_map_copyout_kernel_buffer` into `kernel_map`, which would memmove into an unclaimed identity page.
+  - Life (x86-64) once died with SIGSEGV at a fault address just under its stack top (`0x16fdffa50`, the stack ends at 0x16fe00000). Not reproduced; probably the same wrong-value family as above.
 - x86-64 only covers **static** Mach-O. There is no dyld, no `LC_MAIN` dynamic binary and no x86 commpage.
 - pisetta (lifted Linux ELFs):
   - Static, single-threaded programs only: there is no `clone`/futex, no signals (`rt_sigaction` is accepted, nothing

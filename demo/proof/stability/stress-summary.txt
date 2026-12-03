@@ -69,3 +69,8 @@ run 187: segv
 == stress 24 (240 boots): clean 238/240
 run 62: sigill holes:1
 run 200: sigill
+== stress 25 (480 boots, print-only diagnostics): clean 478/480; run 343 Life SIGSEGV (registers), 1 SIGILL recovered (0006cbd0, ppn 4d54)
+== stress 26 (360 boots, print-only diagnostics): clean 359/360; 1 SIGILL recovered (0006cbd0, ppn 4d74)
+== stress 27 (240 boots, final kernel): clean 240/240
+== stress 28 (360 boots, final kernel): clean 358/360; run 21 Life SIGSEGV (rdi 0x507d400), run 118 SIGILL recovered (0006cbd0, ppn 4d74)
+note: classify.sh does not count the new Life crash line (it reported 359/360 for 28); these counts are the union of SIGILL and crash runs from rg over the logs.

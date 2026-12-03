@@ -699,3 +699,16 @@ Stress 20 was not lost to the interruption: it finished. 21–23 followed. All 2
   - Rebuilt the demo kernel: 11399975 bytes, the same size as the final kernel.
   - macapp is rebuilt with the crash.h register dump. That's a userland change; it only prints on a crash.
 - **Stress 27** (240 boots, final kernel): running.
+
+## 2026-12-02 23:03 -03: stresses 27 and 28 on the final kernel, recount, wrap-up
+
+- **Stress 27** (240, final kernel): 240/240 clean.
+- **Stress 28** (360, final kernel): 358/360, all finished. Run 118 was a recovered SIGILL on **ppn 0x4d74**, another stack top page (0x4d71+3), with the value **0006cbd0**. The value moved with tonight's rebuild (new build date string), so it really is a pointer into the kernel's .rodata. Run 21 was a Life crash at the same site as batch 25, with `rdi 0x507d400`: a kernel-shaped value read from Life's lv_global.
+- **Correction:** pstress's summary line doesn't show recovered SIGILLs, and classify.sh misses the new Life crash line. Recounted with rg over all logs:
+  - stress 25: 478/480 (1 SIGILL + 1 Life), not 479;
+  - stress 26: 359/360 (1 SIGILL), not 360.
+  - stress-summary.txt and the README carry the corrected numbers.
+- **Final kernel** (23, 24, 27, 28): **1074/1080 clean, 1080/1080 finished**.
+  **Since BSS:** 3655/3680.
+  **Overwrites since the exec fix:** 7 in about 2,400 boots, all on stack top pages 0x4dX4, all recovered.
+- **Nothing was fixed in this stretch.** No change measurably helped, so the default kernel is the 98d063c tree. Diagnostics are on branch diag-kwatch. crash.h now prints x86 GPRs, a userland diagnostic that only prints on a crash.

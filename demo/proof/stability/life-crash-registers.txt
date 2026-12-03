@@ -1,0 +1,159 @@
+[0.13] [wasm_init]
+[0.14] [cpu_data_init]
+[0.14] [PE_init_platform]
+[0.14] [thread_bootstrap]
+[0.14] [cpu_bootstrap]
+[0.14] [rtclock_early_init]
+[0.14] [kernel_startup_bootstrap]
+[0.14] [timer_call_init]
+[0.14] [cpu_init]
+[0.14] [processor_bootstrap]
+[0.17] [wasm_memory_init]
+[0.17] [wasm_lock_timeouts]
+[0.17] [kernel_startup_initialize_upto]
+[0.17] [PE_create_console]
+[0.17] [PE_init_printf]
+[0.17] wasm: 256 MiB of memory, kernel image <ptr> KiB
+[0.17] [PE_init_platform]
+[0.17] [cpu_timebase_init]
+[0.17] [PE_init_cpu]
+[0.17] Darwin Kernel Version 25.4.0: Thu Dec 03 01:00:45 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_WASM
+[0.18] pmap_startup() init/release time: 2382 microsec
+[0.18] vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
+[0.19] VM bootstrap: 73 maps, 128 entries and 16 nodes available
+[0.19] wasm: vm_map_enter into a kernel map at 0000000000001000
+[0.19] wasm: vm_map_enter into a kernel map: <ptr> pages, tag 0, object none, fixed 1, permanent 0, page 1 (count 1)
+[0.19] Maximum number of VM swap files: 100
+[0.19] vm: "vm_compressor_mode" is 4
+[0.19] wasm: vm_map_enter into a kernel map at 00000000066df000
+[0.19] wasm: vm_map_enter into a kernel map: 2456 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 2)
+[0.19] wasm: vm_map_enter into a kernel map at 0000000007077000
+[0.19] wasm: vm_map_enter into a kernel map: 829 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 3)
+[0.19] wasm: vm_map_enter into a kernel map at 00000000073b4000
+[0.19] wasm: vm_map_enter into a kernel map: 2457 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 4)
+[0.20] wasm: vm_map_enter into a kernel map at 0000000007d4d000
+[0.20] wasm: vm_map_enter into a kernel map: 2457 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 5)
+[0.20] wasm: vm_map_enter into a kernel map at 00000000086e6000
+[0.20] wasm: vm_map_enter into a kernel map: 2457 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 6)
+[0.20] wasm: vm_map_enter into a kernel map at 000000000907f000
+[0.20] wasm: vm_map_enter into a kernel map: 2457 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 7)
+[0.20] wasm: vm_map_enter into a kernel map at 0000000009a18000
+[0.20] wasm: vm_map_enter into a kernel map: 8 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 8)
+[0.20] wasm: vm_map_enter into a kernel map at 000000000a6d7000
+[0.20] wasm: vm_map_enter into a kernel map: 8 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 9)
+[0.20] wasm: vm_map_enter into a kernel map at 0000000006599000
+[0.20] wasm: vm_map_enter into a kernel map: 326 pages, tag 12, object yes, fixed 1, permanent 1, page <ptr> (count 10)
+[0.20] VM bootstrap done: 71 maps, 109 entries and 12 nodes left
+[0.21] standard timeslicing quantum is <ptr> us
+[0.21] standard background quantum is 2500 us
+[0.21] Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
+[0.21] Long logs support configured: size: <ptr>
+[0.21] Firehose configured: 16 chunks, 8 io pages
+[0.21] OSLog stream configured: stream: <ptr> bytes, cache: 2112 bytes
+[0.21] [trap_telemetry] trap_telemetry_init
+[0.21] mig_table_max_displ = 90 mach_kobj_count = 384
+[0.24] Can't read booter memory map.
+[0.24] vm: creating swapout thread
+[0.24] vm: creating swapfile creation thread
+[0.24] vm: creating swapfile GC thread
+[0.24] lockdown_mode: error getting state from nvram
+[0.24] lockdown_mode: lockdown mode in nvram is off
+[0.24] trust cache: no image4/AMFI interface, trust caches disabled
+[0.24] unable to find chosen/memory-map in the device tree: -1
+[0.24] Copyright (c) 1982, 1986, 1989, 1991, 1993
+[0.24] 	The Regents of the University of California. All rights reserved.
+[0.24] 
+[0.24] MAC Framework successfully initialized
+[0.25] using 1310 buffer headers and 1310 cluster IO buffer headers
+[0.25] IOResources: not registry member at registerService()
+[0.25] ktriage_register_subsystem_strings: set subsystem 8 strings
+[0.25] mbinit: done [64 MB total pool size, (42/21) split]
+[0.25] New aio workqueue implementation selected
+[0.25] dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+[0.26] dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+[0.26] waitForSystemMapper
+[0.26] Backtrace 0x0 0x0 0x0 0x0 0x0 0x0 0x0
+[0.26]          can't perform kext scan: no kext summarywasm: vm_map_enter into a kernel map at 0000000000000000
+[0.26] wasm: vm_map_enter into a kernel map: 4 pages, tag 26, object none, fixed 0, permanent 0, page 0 (count 11)
+[0.26] wasm: vm_map_enter into a kernel map at 000000000d07f000
+[0.26] wasm: vm_map_enter into a kernel map: 4 pages, tag 26, object yes, fixed 1, permanent 0, page <ptr> (count 12)
+[0.27] IOResources: not registry member at registerService()
+[0.27] ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+[0.27] ifnet_attach: Waiting for all kernel threads created for interface gif0 to get scheduled at least once.
+[0.27] ifnet_attach: All kernel threads created for interface gif0 have been scheduled at least once. Proceeding.
+[0.27] skip attaching fsw to lo0 using legacy TX model
+[0.28] ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at least once.
+[0.28] ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
+[0.28] kwramfs: 239 files from the initrd (49.2 MB)
+[0.28] IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+[0.29] IOServicePH::systemPowerChange to 0x30
+[0.29] IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+[0.29] kwfb: /dev/fb0, 1024x640 XRGB8888 ]kwfb;2e1000;1024;640
+[0.30] vm: initializing swap
+[0.30] vm: starting swapout thread
+[0.30] vm: starting swapfile creation thread
+[0.30] vm: starting swapfile GC thread
+[0.30] VM Swap Subsystem is ON
+[0.30] load_init_program: attempting to load /sbin/launchd
+[0.31] wasm: wasm_noenter on
+[0.31] wasm: vm_map_enter into a kernel map at 0000000000000000
+[0.31] wasm: vm_map_enter into a kernel map: 258 pages, tag 0, object none, fixed 0, permanent 0, page 0 (count 13)
+[0.31] execargs: a new 1032 KB exec-args buffer, wired kmem (kr 0)
+[0.31] execargs: new buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[0.34] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[0.36] [node] kwfb 1024x640 at 0x2e1000
+[0.39] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004hTTZ='<-03>3' DESKTOP_QUIET=1 desktop --open about,activity,finder,calc [Kuulator,life,doom[?2004l
+[0.42] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.27] desktop: launched /Applications/Calculator.app/Contents/MacOS/Calculator (pid 4)
+[1.27] desktop: launched /Applications/Life.app/Contents/MacOS/Life (pid 5)
+[1.28] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.29] desktop: notification: Life is an Intel app: Its x86-64 code runs through kwemu's JIT, next to arm64 apps, on one XNU.
+[1.29] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.30] desktop: launched /Applications/Doom.app/Contents/MacOS/Doom (pid 6)
+[1.33] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.36] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.37] desktop: 1024x640, first frame in 941 ms
+[1.37] [node] first frame
+[1.42]                            Doom Generic 0.1
+[1.42] Z_Init: Init zone memory allocation daemon. 
+[1.42] zone memory: 0x1002cb050, 600000 allocated for zone
+[1.42] Using . for configuration and saves
+[1.42] V_Init: allocate screens.
+[1.42] M_LoadDefaults: Load system defaults.
+[1.42] saving config in .default.cfg
+[1.42] W_Init: Init WADfiles.
+[1.42]  adding /Applications/Doom.app/Contents/Resources/freedoom1.wad
+[1.44] Using ./.savegame/ for savegames
+[1.44] ===========================================================================
+[1.44]                            Freedoom: Phase 1
+[1.44] ===========================================================================
+[1.44]  Doom Generic is free software, covered by the GNU General Public
+[1.44]  License.  There is NO warranty; not even for MERCHANTABILITY or FITNESS
+[1.44]  FOR A PARTICULAR PURPOSE. You are welcome to change and distribute
+[1.44]  copies under certain conditions. See the source for more information.
+[1.44] ===========================================================================
+[1.44]  WARNING: You are playing using one of the Freedoom IWAD
+[1.44]  files, which might not work in this port. See this page
+[1.44]  for more information on how to play using Freedoom:
+[1.44]    http://www.chocolate-doom.org/wiki/index.php/Freedoom
+[1.44] ===========================================================================
+[1.44] I_Init: Setting up machine state.
+[1.47] M_Init: Init miscellaneous info.
+[1.57] R_Init: Init DOOM refresh daemon - .......................................
+[1.57] P_Init: Init Playloop state.
+[1.61] S_Init: Setting up sound.
+[1.61] D_CheckNetGame: Checking network game status.
+[1.61] startskill 2  deathmatch: 0  startmap: 1  startepisode: 1
+[1.61] player 1 of 1 (1 nodes)
+[1.61] Emulating the behavior of the 'Doom 1.9' executable.
+[1.61] HU_Init: Setting up heads up display.
+[1.61] ST_Init: Init status bar.
+[1.65] I_InitGraphics: framebuffer: x_res: 640, y_res: 400, x_virtual: 640, y_virtual: 400, bpp: 32
+[1.65] I_InitGraphics: framebuffer: RGBA: 8888, red_off: 16, green_off: 8, blue_off: 0, transp_off: 24
+[1.65] I_InitGraphics: DOOM screen size: w x h: 320 x 200
+[1.65] I_InitGraphics: Auto-scaling factor: 2
+[8.91] [node] ../../../../tmp/qu343/p-01.png (frame 344)
+[9.36] wasm: user fault failed: Life va 0x<ptr> access 0 (x86-64) kr 1, retry kr 1
+[9.37] Life: crashed: signal 11 at rip 0x100063c39 rsp 0x16fdffa80 rbp 0x16fdffa80 fault 0xfa800380 bt gpr 1f3520 0 0 1000a0fa8 0 16fdffa80 0 fa800000 0 2000 40 ffffffff 20 1 1001f3520 1001f3ab8 0x100007e26 0x100006eed 0x100032615 0x1000022a3 0x100000d02 0x1000648fd 0x100000b1f
+[9.39] [node] ../../../../tmp/qu343/p-last.png (frame 364)
+[9.39] [node] done, 364 frames presented

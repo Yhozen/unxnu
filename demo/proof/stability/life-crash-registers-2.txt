@@ -1,0 +1,134 @@
+[0.15] [wasm_init]
+[0.15] [cpu_data_init]
+[0.15] [PE_init_platform]
+[0.16] [thread_bootstrap]
+[0.16] [cpu_bootstrap]
+[0.16] [rtclock_early_init]
+[0.16] [kernel_startup_bootstrap]
+[0.16] [timer_call_init]
+[0.16] [cpu_init]
+[0.16] [processor_bootstrap]
+[0.18] [wasm_memory_init]
+[0.19] [wasm_lock_timeouts]
+[0.19] [kernel_startup_initialize_upto]
+[0.19] [PE_create_console]
+[0.19] [PE_init_printf]
+[0.19] wasm: 256 MiB of memory, kernel image <ptr> KiB
+[0.19] [PE_init_platform]
+[0.19] [cpu_timebase_init]
+[0.19] [PE_init_cpu]
+[0.19] Darwin Kernel Version 25.4.0: Thu Dec 03 01:36:07 UTC 2026; unkernel:xnu-12377.121.6~1/RELEASE_WASM
+[0.20] pmap_startup() init/release time: 2471 microsec
+[0.20] vm_page_bootstrap: <ptr> free pages, <ptr> wired pages
+[0.21] VM bootstrap: 73 maps, 128 entries and 16 nodes available
+[0.21] Maximum number of VM swap files: 100
+[0.21] vm: "vm_compressor_mode" is 4
+[0.21] VM bootstrap done: 71 maps, 109 entries and 12 nodes left
+[0.22] standard timeslicing quantum is <ptr> us
+[0.22] standard background quantum is 2500 us
+[0.22] Log queues configured: slot count: 9, per-slot size: <ptr>, total size: <ptr>
+[0.22] Long logs support configured: size: <ptr>
+[0.22] Firehose configured: 16 chunks, 8 io pages
+[0.22] OSLog stream configured: stream: <ptr> bytes, cache: 2112 bytes
+[0.22] [trap_telemetry] trap_telemetry_init
+[0.22] mig_table_max_displ = 90 mach_kobj_count = 384
+[0.24] Can't read booter memory map.
+[0.24] vm: creating swapout thread
+[0.24] vm: creating swapfile creation thread
+[0.24] vm: creating swapfile GC thread
+[0.24] lockdown_mode: error getting state from nvram
+[0.24] lockdown_mode: lockdown mode in nvram is off
+[0.24] trust cache: no image4/AMFI interface, trust caches disabled
+[0.24] unable to find chosen/memory-map in the device tree: -1
+[0.25] Copyright (c) 1982, 1986, 1989, 1991, 1993
+[0.25] 	The Regents of the University of California. All rights reserved.
+[0.25] 
+[0.25] MAC Framework successfully initialized
+[0.25] using 1310 buffer headers and 1310 cluster IO buffer headers
+[0.25] IOResources: not registry member at registerService()
+[0.25] ktriage_register_subsystem_strings: set subsystem 8 strings
+[0.25] mbinit: done [64 MB total pool size, (42/21) split]
+[0.25] New aio workqueue implementation selected
+[0.25] dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+[0.26] dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+[0.26] waitForSystemMapper
+[0.26] Backtrace 0x0 0x0 0x0 0x0 0x0 0x0 0x0
+[0.27]          can't perform kext scan: no kext summaryIOResources: not registry member at registerService()
+[0.27] ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+[0.27] ifnet_attach: Waiting for all kernel threads created for interface gif0 to get scheduled at least once.
+[0.28] ifnet_attach: All kernel threads created for interface gif0 have been scheduled at least once. Proceeding.
+[0.28] skip attaching fsw to lo0 using legacy TX model
+[0.28] ifnet_attach: Waiting for all kernel threads created for interface stf0 to get scheduled at least once.
+[0.28] ifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
+[0.28] kwramfs: 239 files from the initrd (49.2 MB)
+[0.29] IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+[0.29] IOServicePH::systemPowerChange to 0x30
+[0.29] IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+[0.30] kwfb: /dev/fb0, 1024x640 XRGB8888 ]kwfb;2e1000;1024;640
+[0.30] vm: initializing swap
+[0.30] vm: starting swapout thread
+[0.30] vm: starting swapfile creation thread
+[0.30] vm: starting swapfile GC thread
+[0.30] VM Swap Subsystem is ON
+[0.30] load_init_program: attempting to load /sbin/launchd
+[0.30] wasm: wasm_noenter on
+[0.31] execargs: a new 1032 KB exec-args buffer, wired kmem (kr 0)
+[0.31] execargs: new buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[0.35] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[0.38] [node] kwfb 1024x640 at 0x2e1000
+[0.41] [1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[Jlocalhost# [K[?2004hTTZ='<-03>3' DESKTOP_QUIET=1 desktop --open about,activity,finder,calc [Kuulator,life,doom[?2004l
+[0.42] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.33] desktop: launched /Applications/Calculator.app/Contents/MacOS/Calculator (pid 4)
+[1.33] desktop: launched /Applications/Life.app/Contents/MacOS/Life (pid 5)
+[1.35] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.36] desktop: notification: Life is an Intel app: Its x86-64 code runs through kwemu's JIT, next to arm64 apps, on one XNU.
+[1.36] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.37] desktop: launched /Applications/Doom.app/Contents/MacOS/Doom (pid 6)
+[1.39] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.43] execargs: cached buffer: page 0 [q1 kernel], page 1 [q1 kernel], header page [q1 kernel]
+[1.43]                            Doom Generic 0.1
+[1.43] Z_Init: Init zone memory allocation daemon. 
+[1.43] zone memory: 0x1002cb050, 600000 allocated for zone
+[1.43] Using . for configuration and saves
+[1.43] V_Init: allocate screens.
+[1.43] M_LoadDefaults: Load system defaults.
+[1.43] saving config in .default.cfg
+[1.44] W_Init: Init WADfiles.
+[1.44]  adding /Applications/Doom.app/Contents/Resources/freedoom1.wad
+[1.49] desktop: 1024x640, first frame in 1067 ms
+[1.50] [node] first frame
+[1.51] Using ./.savegame/ for savegames
+[1.51] ===========================================================================
+[1.51]                            Freedoom: Phase 1
+[1.51] ===========================================================================
+[1.51]  Doom Generic is free software, covered by the GNU General Public
+[1.51]  License.  There is NO warranty; not even for MERCHANTABILITY or FITNESS
+[1.51]  FOR A PARTICULAR PURPOSE. You are welcome to change and distribute
+[1.51]  copies under certain conditions. See the source for more information.
+[1.51] ===========================================================================
+[1.51]  WARNING: You are playing using one of the Freedoom IWAD
+[1.51]  files, which might not work in this port. See this page
+[1.51]  for more information on how to play using Freedoom:
+[1.51]    http://www.chocolate-doom.org/wiki/index.php/Freedoom
+[1.51] ===========================================================================
+[1.51] I_Init: Setting up machine state.
+[1.60] M_Init: Init miscellaneous info.
+[1.70] R_Init: Init DOOM refresh daemon - .......................................
+[1.70] P_Init: Init Playloop state.
+[1.77] S_Init: Setting up sound.
+[1.77] D_CheckNetGame: Checking network game status.
+[1.77] startskill 2  deathmatch: 0  startmap: 1  startepisode: 1
+[1.77] player 1 of 1 (1 nodes)
+[1.80] Emulating the behavior of the 'Doom 1.9' executable.
+[1.81] HU_Init: Setting up heads up display.
+[1.81] ST_Init: Init status bar.
+[1.84] I_InitGraphics: framebuffer: x_res: 640, y_res: 400, x_virtual: 640, y_virtual: 400, bpp: 32
+[1.84] I_InitGraphics: framebuffer: RGBA: 8888, red_off: 16, green_off: 8, blue_off: 0, transp_off: 24
+[1.84] I_InitGraphics: DOOM screen size: w x h: 320 x 200
+[1.84] I_InitGraphics: Auto-scaling factor: 2
+[9.03] [node] ../../../../tmp/qy21/p-01.png (frame 313)
+[9.26] wasm: user fault failed: Life va 0x<ptr> access 0 (x86-64) kr 1, retry kr 1
+[9.26] Life: crashed: signal 11 at rip 0x100063c39 rsp 0x16fdffa80 rbp 0x16fdffa80 fault 0x507d780 bt gpr 1f3520 0 0 1000a0fa8 0 16fdffa80 0 507d400 0 0 0 246 0 1 1001f3520 1001f3ab8 0x100007e26 0x100006eed 0x100032615 0x1000022a3 0x100000d02 0x1000648fd 0x100000b1f
+[9.27] Failed to send exception EXC_CORPSE_NOTIFY. error code: 5 for pid 5
+[9.41] [node] ../../../../tmp/qy21/p-last.png (frame 326)
+[9.41] [node] done, 326 frames presented
