@@ -645,3 +645,11 @@ Stress 20 was not lost to the interruption: it finished. 21–23 followed. All 2
   - Visually it is the same story as hero.mp4 (38.4 s), so **hero.mp4 is kept**. This take is saved as proof in demo/proof/final-kernel/.
 - **README:** new "Stability" section (batch table, the root causes, A/B boot-args), a measurement row, the honest list rewritten (old freeze / claim / SIGILL bullets replaced by what is actually left), and proof/stability + proof/final-kernel listed.
 - Correction: stress 9 is 38/40 by the end-of-day classifier, not 39/40 (the boot that never reached the desktop counts).
+
+## 2026-12-02 21:48 -03: stress 24 on the final kernel
+
+- **Stress 24** (240 boots, 6 parallel, xnu-src 98d063c): **238/240 clean, all 240 finished**. Both flagged runs are SIGILLs that the recovery handled (refetched pages read 0b180108 and d10083ff, real code). No panic, no hang, no app crash. Median 295 frames.
+- The remaining writer has the same signature in all 4 cases since the exec fix: `0006c890` at page offset 0xb90 of a desktop text page.
+- **Final kernel (stresses 23 + 24): 480/480 boots finished, 476 clean** (3 recovered SIGILLs, 1 Life SIGSEGV at va 0x370).
+- **Since the framebuffer moved to BSS: 2220 of 2240 boots clean.** Before today: 34 of 40.
+- Note: xu/xnu-src carries 16 imported upstream commits from earlier today (LakoMoor / xnu-unkernel@localhost, committed 11:38, before this work). All of this session's commits are authored and committed as Gabriel Perez. Nothing was pushed anywhere.

@@ -66,3 +66,6 @@ run 167: sigill
 == stress 23 (240 boots): clean 238/240
 run 26: sigill holes:1
 run 187: segv
+== stress 24 (240 boots): clean 238/240
+run 62: sigill holes:1
+run 200: sigill

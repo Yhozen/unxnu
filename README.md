@@ -283,7 +283,7 @@ Commits are local only, authored Gabriel Perez <gabriel@garox.org>. Nothing is p
 | rootfs-x86.cpio now (with Doom.app) / xnu-x86.wasm | 51.43 MB (21.90 MB gzip -9) / 11.38 MB (3.41 MB gzip -9) |
 | kwramfs written-file budget | 4 MB in 64 KiB chunks, then ENOSPC (`tests/fs.sh` ×3 + `tests/pipe.sh` pass; gzip of a 634,442 B file round-trips) |
 | hero runs after the vm_page_claim_identity fix | 6 of 6 clean (before: 2 of 5 failed, one desktop crash, one claim stall during Doom's start) |
-| **stress: boot + 6 windows incl. Calculator, Life (x86-64), Doom; 4–6 boots in parallel** | **final kernel: 238 of 240 clean, 240 of 240 finished (6 in parallel); before today: 34 of 40** (details under "Stability") |
+| **stress: boot + 6 windows incl. Calculator, Life (x86-64), Doom; 4–6 boots in parallel** | **final kernel: 476 of 480 clean, 480 of 480 finished (6 in parallel); before today: 34 of 40** (details under "Stability") |
 | crash banner (`kill -SEGV` Life from zsh, headless) | 6 of 8 runs show the banner and Life's own backtrace line; 1 run had no crash line, 1 ran into a boot panic |
 | desktop tour in Chromium (record-mac.mjs) | 1411 frames presented in 36 s; video 42.8 s, 2.65 MB |
 | usleep / poll overshoot on XNU/wasm | +1–2 ms (1 → 1.95 ms, 10 → 12.0 ms, 30 → 32.2 ms) |
@@ -338,9 +338,11 @@ launchd starts zsh and the prompt `localhost# ` appears. The tour, sigtest, arch
 | 21 | + no zone pre-wait during bootstrap | 240 (6) | 239 | 1 boot hang (a claim paused with interrupts off) |
 | 22 | + claims never block with interrupts off / in bootstrap | 240 (6) | 238 | 1 nested claim stuck at boot; 1 SIGILL **recovered** (run finished) |
 | **23 (final kernel)** | + a nested claim may take a spare from the outer populate | 240 (6) | **238; all 240 boots finished** | 1 SIGILL **recovered**; 1 Life (x86-64) SIGSEGV at va 0x370 (same address as in batch 8) |
+| **24 (final kernel)** | same | 240 (6) | **238; all 240 boots finished** | 2 SIGILLs, both **recovered** |
 
-**Totals since the framebuffer moved to BSS: 1982 of 2000 boots clean** (12 batches). Final kernel: 240 of 240 boots
-reached the end of the 9 s session, and 238 had no failure at all.
+**Totals since the framebuffer moved to BSS: 2220 of 2240 boots clean** (13 batches). **Final kernel: 480 of 480 boots
+reached the end of the 9 s session; 476 had no failure at all.** The 4 others are 3 recovered SIGILLs and 1 Life crash
+(the desktop stayed up). No panic and no hang in those 480 boots.
 
 Batches 9–11 (38, 38 and 37 of 40) were intermediate attempts at the IOPL panic, with holes for permanent ranges. They are in journey.md.
 
@@ -431,7 +433,7 @@ A/B switches (boot-args, e.g. `KW_BOOTARGS="wasm_noenter=0" node fb-node.mjs …
 - The scripted tours (`scene.py`, `record-mac.mjs`) drive fixed screen positions, and their timing drifts when the
   guest is busy.
 - Stability under load (see "Stability" above). The four failure families found today are fixed, and their stories are in journey.md. Still open:
-  - **One rare page overwrite is left** (about 1 boot in 240 since the exec fix). Something stores `{0x0006c890, 1}` at page offset 0xb90 of a page it no longer owns, and the page was the desktop's text both times. 0x6c890 is a pointer into the kernel's merged `.rodata` (string constants), so it is probably a stale kernel structure or stack frame. Not identified. The desktop survives it: the SIGILL path drops the corrupt clean file page and refetches it (both cases in batches 22–23 finished normally).
+  - **One rare page overwrite is left** (4 times in 960 boots since the exec fix, always the same signature). Something stores `{0x0006c890, 1}` at page offset 0xb90 of a page it no longer owns, and the page was the desktop's text both times. 0x6c890 is a pointer into the kernel's merged `.rodata` (string constants), so it is probably a stale kernel structure or stack frame. Not identified. The desktop survives it: the SIGILL path drops the corrupt clean file page and refetches it (all 4 runs finished normally).
   - **Life (x86-64) SIGSEGV at va 0x370**, twice in about 1000 boots: a read at NULL+0x370 inside Life. The kernel retry says the address is really unmapped, so it is a Life or x86 front-end bug, not memory corruption. Not fixed.
   - The kmem "holes" (ranges skipped because a page in them can't be claimed yet) waste kernel VA. If a large allocation runs out of space, they are given back and it waits for the claim instead.
   - The SIGILL recovery (drop the stale PTE and the clean file page, then refetch) is a safety net. With the exec fix it has not fired in the stress runs since.
