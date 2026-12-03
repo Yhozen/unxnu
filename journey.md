@@ -672,3 +672,19 @@ Stress 20 was not lost to the interruption: it finished. 21–23 followed. All 2
 - The paths exist (IOUserClient matching/properties OOL, kernel-buffer copyout into kernel_map). That last one would memmove into an unclaimed identity page. But the demo doesn't hit them, so no change is needed.
 
 **0006c890 overwrite**: the 4 hits landed on physical pages 0x4d54, 0x4d64 (twice) and 0x4d84, all at offset 0xb90, so a narrow, repeatable physical range. In a normal run those pages are zone pages (kwatch: zone_expand populates 0x4d52–0x4d90). Next: run stress 25 (480 boots) with kwatch, logging populate/depopulate in 0x4d40000–0x4da0000, to see which kernel owner gives those pages back before the overwrite.
+
+## 2026-12-02 22:24 -03: stress 25 (diagnostic build), the Life crash caught with registers, kernel stacks
+
+- **Stress 25** (480 boots, 6 parallel; kernel = 98d063c plus print-only diagnostics): **479/480 clean, 480/480 finished**, 0 SIGILLs. The one failure is the Life crash, now with all 16 GPRs:
+  `rip 0x100063c39 (lv_display_get_vertical_resolution+0x19) fault 0xfa800380, rdi fa800000, rbx 1000a0fa8 (= &lv_global)`.
+  - In refr_area, rdi is `lv_global->disp_refr` (`mov 0x20(%rbx),%rdi`), loaded from memory 4 times in the same function. The first 3 loads returned a working display pointer: `0x5c(%rdi)` and get_horizontal_resolution both worked. The 4th returned 0xfa800000, and no store to lv_global happens between them.
+  - So **the word in Life's own bss changed under it, or the load returned a wrong value**. The app doesn't compute this pointer; the memory (or translation) under it went wrong.
+  - Together with crash 1 (a callee-saved rbx was 0 right after memset), this rules out an app bug. It's either the x86 front end or the kernel's handling of Life's pages.
+- **Tried and ruled out:**
+  - **PNG captures:** 60 boots with a PNG every 300 ms gave 0 Life crashes. (All 3 crashes came 0.35–0.45 s after the 7.5 s shot, so I tested that.)
+  - **Life's age:** 30 boots of 16 s gave 0 crashes. (All 3 crashes were at Life age 7.9–8.1 s, so I tested that.)
+- **The 0006c890 pages are kernel stack top pages.**
+  - kwatch shows kernel stacks (tag 8, 4 pages + 3 guards) laid out at 0x4d41, 0x4d49, …, 0x4d61, …, 0x4d81. The top page of each stack is 0x4dX4.
+  - All 4 overwritten pages (0x4d54, 0x4d64 twice, 0x4d84) are exactly such top pages, and offset 0xb90 is 0x460 bytes below the stack top (kstackptr = stack end - 16).
+  - So the writer is **a thread running on a kernel stack whose top page is not (or no longer) that stack's page**: in the failing boots the page was a desktop file page.
+- **stack_collect never frees a stack** (60 boots, 0 frees), so it isn't a stack freed and reused. Stress 26 now logs identity claims in that range too.
