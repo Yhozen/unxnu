@@ -357,6 +357,7 @@ A/B switches (boot-args, e.g. `KW_BOOTARGS="wasm_noenter=0" node fb-node.mjs …
 
 ## Proof (demo/proof/)
 
+- `final-kernel/`: the same 38 s hero story re-run at 21:39 -03 on the final kernel (xnu-src 98d063c): Darwin up in 0.51 s, desktop in 1.96 s, 979 page frames, video 38.2 s / 5.13 MB, 3 screenshots and the console (it shows the wired exec-args buffer). Visually it matches hero.mp4, so hero.mp4 was kept.
 - `stability/`: today's stress work. `stress-summary.txt` (every batch, per-run failure tags), `pstress.sh` / `classify.sh` (the reproducer and the log classifier), `retry-storm-fixes-off.txt` (vm_fault.c:5741 spinning 100000 times with the NOENTER fix off), `execargs-ab.txt` (pages under exec's buffer: free-queue pages before, kernel pages after), `sigill-before-fix.txt`, `iopl-framebuffer-panic.txt`, `zone-expand-panic.txt`.
 - **`hero.mp4` (38.4 s) and `hero-01..12-*.png`, `hero-console.txt`: the tight story in Chromium 156, real CDP mouse
   and keys, with captions:**

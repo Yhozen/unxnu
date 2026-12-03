@@ -637,3 +637,11 @@ Stress 20 was not lost to the interruption: it finished. 21–23 followed. All 2
   - A link map (wasm-ld --Map into /tmp, same inputs) puts 0x6c890 inside merged .rodata: a pointer to a string constant (it lands in an IOKit PM log format string, likely tail-merged). So something stores {string pointer, 1} into a page it no longer owns: a stale kernel structure or stack frame. Not identified.
   - The desktop now recovers from it.
 - **Totals since the framebuffer moved to BSS: 1982 of 2000 boots clean** over 12 batches; the last 960 boots (stresses 20–23): 953 clean.
+
+## 2026-12-02 21:39 -03: final browser take, README, wrap-up
+
+- **Chromium 156 on the final kernel** (record-hero.mjs, into /tmp first): Darwin up in 0.51 s, desktop in 1.96 s, 979 page frames (earlier takes: 544–921), video 38.2 s / 5.13 MB, ffmpeg exit 0.
+  - The console shows `wasm_noenter on` and `execargs: … wired kmem`, with no panic, no SIGILL and no crash note.
+  - Visually it is the same story as hero.mp4 (38.4 s), so **hero.mp4 is kept**. This take is saved as proof in demo/proof/final-kernel/.
+- **README:** new "Stability" section (batch table, the root causes, A/B boot-args), a measurement row, the honest list rewritten (old freeze / claim / SIGILL bullets replaced by what is actually left), and proof/stability + proof/final-kernel listed.
+- Correction: stress 9 is 38/40 by the end-of-day classifier, not 39/40 (the boot that never reached the desktop counts).
